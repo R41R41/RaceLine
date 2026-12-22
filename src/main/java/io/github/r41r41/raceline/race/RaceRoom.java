@@ -5,6 +5,8 @@ import io.github.r41r41.raceline.core.motion.VehicleProfile;
 import io.github.r41r41.raceline.core.track.Chain;
 import io.github.r41r41.raceline.core.track.Frame;
 import io.github.r41r41.raceline.core.track.Track;
+import io.github.r41r41.raceline.portal.PortalCompat;
+import io.github.r41r41.raceline.race.logic.BackOnRoad;
 import io.github.r41r41.raceline.race.logic.GatePlan;
 import io.github.r41r41.raceline.race.logic.RacerProgress;
 import io.github.r41r41.raceline.race.logic.SpeedGuard;
@@ -26,6 +28,7 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 
 import java.time.LocalDate;
@@ -60,6 +63,7 @@ final class RaceRoom {
     Track track;
     /** Roads joined through portals (a single road when there is no portal junction). */
     Chain chain;
+    private BackOnRoad back;
     private long lastHumanFinishTick = -1;
     private int botCounter;
     private List<Racer> lastOrder = List.of();
@@ -160,8 +164,15 @@ final class RaceRoom {
         } else {
             plan = new GatePlan(false, chain.length(), lineS, 1, gates, rings);
         }
+        back = new BackOnRoad(chain, plan);
         int k = 0;
         for (Racer r : racers) {
+            r.carried = false;
+            r.progOffset = 0;
+            r.offSince = -1;
+            r.offFrom = 0;
+            r.seenIn = null;
+            r.backsNext = -1;
             r.slot = k;
             r.prog = new RacerProgress(plan);
             r.recording = false;
@@ -193,31 +204,154 @@ final class RaceRoom {
         double u = slotU(k, f);
         Vec3 w = RideMath.mc(f.at(u, 0.15));
         double yaw = RideMath.yawOf(f.t());
+        ServerPlayer p = player(r);
+        if (p != null) r.back = RaceReturn.Spot.of(p);
+        putOn(r, level, w, (float) yaw, vehicle == RaceVehicle.FREE);
+        r.startX = w.x;
+        r.startZ = w.z;
+    }
+
+    /** Puts a racer on the road, standing still, in a new vehicle of the race. {@code keepOwn}: the vehicle they brought themselves comes along. */
+    private void putOn(Racer r, ServerLevel to, Vec3 w, float yaw, boolean keepOwn) {
+        var chunk = to.getChunkAt(net.minecraft.core.BlockPos.containing(w)).getPos();
         if (r.bot) {
-            r.vehicle = RaceVehicle.spawnBotBoat(level, w.x, w.y, w.z, (float) yaw, r.name);
+            to.getChunkSource().addTicketWithRadius(TicketType.ENDER_PEARL, chunk, 3);
+            RaceManager.unregister(r);
+            discardVehicle(r);
+            r.vehicle = RaceVehicle.spawnBotBoat(to, w.x, w.y, w.z, yaw, r.name);
             if (r.vehicle != null) RaceManager.registerBot(r, this);
             return;
         }
         ServerPlayer p = player(r);
         if (p == null) return;
-        r.back = RaceReturn.Spot.of(p);
         ServerPlayNetworking.send(p, new RacePayloads.PlaceS2C());
         endSessions(p);
+        p.resetFallDistance();
+        if (keepOwn && p.isPassenger()) {
+            p.getRootVehicle().teleport(new TeleportTransition(to, w, Vec3.ZERO, yaw, 0f, Set.of(), TeleportTransition.DO_NOTHING));
+            return;
+        }
         p.stopRiding();
         p.setDeltaMovement(Vec3.ZERO);
         if (vehicle == RaceVehicle.WALK) {
             p.getAbilities().flying = false;
             p.onUpdateAbilities();
         }
-        p.teleportTo(level, w.x, w.y, w.z, Set.of(), (float) yaw, 0f, true);
+        p.teleportTo(to, w.x, w.y, w.z, Set.of(), yaw, 0f, true);
         discardVehicle(r);
-        Entity v = vehicle.spawn(level, w.x, w.y, w.z, (float) yaw);
+        Entity v = vehicle.spawn(to, w.x, w.y, w.z, yaw);
         if (v != null) {
             r.vehicle = v;
             p.startRiding(v, true, false);
         }
-        r.startX = w.x;
-        r.startZ = w.z;
+    }
+
+    // ------------------------------------------------------------------ off the road
+
+    /** The client needs a moment in a new dimension, and after it was put somewhere. */
+    private static final int SETTLE_DIMENSION = 100, SETTLE_PLACE = 40;
+
+    private boolean ourRoad(RideApi.Info info) {
+        return info != null && (info.track().id().equals(trackId) || chain != null && chain.contains(info.track().id()));
+    }
+
+    /** Race progress of somebody a road of the race carries, else NaN. */
+    private double raceProgress(Racer r, RideApi.Info info) {
+        if (!ourRoad(info)) {
+            r.carried = false;
+            return Double.NaN;
+        }
+        if (!r.carried && !info.onTrack()) return Double.NaN; // taken up in the air: where on the road is only known once they touch it
+        double p = plan.raceProgress(info.progress());
+        if (!r.carried) {
+            r.carried = true;
+            r.progOffset = back.offset(p, info.track().id(), info.s(), r.prog.lastRaceProgress());
+            if (r.progOffset != 0) RaceLineMod.LOGGER.info("[RACE] room {} {} on the road again: progress {} counts as {}", id, r.name,
+                    String.format(Locale.ROOT, "%.1f", p), String.format(Locale.ROOT, "%.1f", p + r.progOffset));
+        }
+        return p + r.progOffset;
+    }
+
+    /** Puts a racer back who has been off the road for a while and does not get back onto it. */
+    private void watchRoad(Racer r, Entity e, Entity body, RideApi.Info info, long now) {
+        double seconds = RaceConfig.get().returnSeconds;
+        if (seconds <= 0 || r.prog.finished) return;
+        if (r.seenIn != body.level()) {
+            if (r.seenIn != null) r.offFrom = now + SETTLE_DIMENSION;
+            r.seenIn = body.level();
+        }
+        if (now < r.offFrom || !offRoad(e, body, info)) {
+            r.offSince = -1;
+            return;
+        }
+        if (r.offSince < 0) r.offSince = now;
+        // with a vehicle of their own they may be on their way to a ring off the road
+        double patience = vehicle == RaceVehicle.FREE && !r.bot ? 4 : 1;
+        if (now - r.offSince >= seconds * 20 * patience) putBack(r, now);
+    }
+
+    private boolean offRoad(Entity e, Entity body, RideApi.Info info) {
+        if (e instanceof ServerPlayer p) {
+            if (p.isDeadOrDying() || p.isSpectator()) return false;
+            if (vehicle == RaceVehicle.FREE && (p.isFallFlying() || p.getAbilities().flying)) return false;
+            if (vehicle.handedOut() && !p.isPassenger()) return true; // got off, or it broke
+        }
+        if (ourRoad(info)) {
+            if (info.onTrack()) return false;
+            // in the air: a jump, or a fall?
+            RideSession s = RideRuntime.carrier(e);
+            if (s == null || s.state == null) return true;
+            List<PortalCompat.Plate> plates = body.level() instanceof ServerLevel l ? PortalCompat.portals(l) : List.of();
+            return !BackOnRoad.lands(s.state, s.profile != null ? s.profile : VehicleProfile.ICE_BOAT, (a, b) -> {
+                for (PortalCompat.Plate p : plates) if (p.leadsThrough(a, b, 0.5)) return true;
+                return false;
+            });
+        }
+        // nobody tells us about a ride: they fell off, or their client is only late
+        return !back.onRoad(RideDriver.dimensionId(body.level()), RideMath.core(body.position()));
+    }
+
+    /** Back onto the road at the last gate they passed; who falls there again and again starts further back. */
+    void putBack(Racer r, long now) {
+        if (r.backsNext != r.prog.next) {
+            r.backsNext = r.prog.next;
+            r.backs = 0;
+        }
+        VehicleProfile prof = r.bot ? VehicleProfile.ICE_BOAT : vehicle.profile();
+        BackOnRoad.Spot at = back.find(r.prog.next, r.backs / 2, prof);
+        r.backs++;
+        ServerLevel to = null;
+        for (ServerLevel l : server.getAllLevels()) if (RideDriver.dimensionId(l).equals(at.dimension())) to = l;
+        if (to == null) return;
+        Frame f = at.track().frameAt(at.s());
+        Vec3 w = freePlace(r, to, f);
+        RaceLineMod.LOGGER.info("[RACE] room {} {} put back on the road: track={} s={} raceProg={} (was {}, next gate {}, time {})", id, r.name, at.track().id(),
+                String.format(Locale.ROOT, "%.1f", at.s()), String.format(Locale.ROOT, "%.1f", at.raceProgress()),
+                String.format(Locale.ROOT, "%.1f", r.prog.lastRaceProgress()), r.prog.next, r.backs);
+        putOn(r, to, w, (float) RideMath.yawOf(f.t()), vehicle == RaceVehicle.FREE);
+        r.prog.movedTo(at.raceProgress());
+        r.lastRaceProg = Double.NaN;
+        r.carried = false;
+        r.offSince = -1;
+        r.offFrom = now + SETTLE_PLACE;
+        r.seenIn = to;
+        ServerPlayer p = player(r);
+        if (p != null) title(p, Component.empty(), Component.translatable("raceline.race.title.back").withStyle(ChatFormatting.YELLOW), 0, 25, 10);
+    }
+
+    /** The middle of the road, or a side of it if somebody is there. */
+    private Vec3 freePlace(Racer r, ServerLevel to, Frame f) {
+        double side = Math.max(0, Math.min(f.width() / 2 - 1, 2.2));
+        for (double u : new double[]{0, -side, side}) {
+            Vec3 w = RideMath.mc(f.at(u, 0.15));
+            boolean free = true;
+            for (Racer o : racers) {
+                Entity oe = o == r ? null : tracked(o);
+                if (oe != null && oe.level() == to && oe.position().distanceToSqr(w) < 1.8 * 1.8) free = false;
+            }
+            if (free) return w;
+        }
+        return RideMath.mc(f.at(0, 0.15));
     }
 
     private Frame slotFrame(int k) {
@@ -402,9 +536,10 @@ final class RaceRoom {
         }
         ServerPlayer p = player(r);
         if (p == null) return null;
-        // a portal into another dimension makes a new vehicle entity: keep following the one the player really rides now
+        // a portal into another dimension makes a new vehicle entity (same UUID): keep following it. Only the one the race handed out: it is
+        // taken away in the end, the player's own is not.
         Entity rv = p.getVehicle();
-        if (rv != null && rv != r.vehicle && (r.vehicle == null || r.vehicle.isRemoved())) r.vehicle = rv;
+        if (rv != null && rv != r.vehicle && r.vehicle != null && r.vehicle.isRemoved() && rv.getUUID().equals(r.vehicle.getUUID())) r.vehicle = rv;
         return p;
     }
 
@@ -412,14 +547,22 @@ final class RaceRoom {
 
     private void updateRacer(Racer r, double t, long now) {
         Entity e = tracked(r);
-        if (e == null || e.isRemoved()) return;
+        if (e == null || e.isRemoved()) {
+            // a bot whose boat broke gets a new one
+            double seconds = RaceConfig.get().returnSeconds;
+            if (r.bot && seconds > 0 && !r.prog.finished) {
+                if (r.offSince < 0) r.offSince = now;
+                else if (now - r.offSince >= seconds * 20) putBack(r, now);
+            }
+            return;
+        }
         // A bot boat is not near any player once the human is in another dimension (or far down the road): without a ticket its chunk
         // unloads, the boat is saved and comes back as a new entity with age 0 and speed 0 (found on the Nether course, "START age=0 speed=0").
         if (r.bot && e.level() instanceof ServerLevel bl) bl.getChunkSource().addTicketWithRadius(TicketType.ENDER_PEARL, e.chunkPosition(), 3);
         RideApi.Info info = RideApi.info(e);
         Entity body = e.getVehicle() != null ? e.getVehicle() : e;
         double[] pos = {body.getX(), body.getY(), body.getZ()};
-        double raceProg = info != null && (info.track().id().equals(trackId) || chain != null && chain.contains(info.track().id())) ? plan.raceProgress(info.progress()) : Double.NaN;
+        double raceProg = raceProgress(r, info);
         if (info != null && info.portals() != r.lastPortals) { // came through a portal: the world position jumped, the road progress did not
             r.lastPortals = info.portals();
             r.prog.resetPosition();
@@ -450,6 +593,8 @@ final class RaceRoom {
             @Override public void lapDone(int lap, double ticks, boolean valid) { onLap(r, lap, ticks, valid); }
             @Override public void finished(double tick) { onFinished(r, tick); }
         });
+
+        watchRoad(r, e, body, info, now);
 
         if (!r.startLogged && state == State.RUNNING && info != null) {
             r.startLogged = true;

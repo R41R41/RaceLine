@@ -58,6 +58,12 @@ public final class RacerProgress {
     /** The world position jumped on purpose (a portal): do not read the next step as a move from the old place (free rings are tested by the segment). */
     public void resetPosition() { lastPos = null; }
 
+    /** The racer was put back on the road at this race progress: what comes next is counted from here (the gates they have passed stay passed). */
+    public void movedTo(double raceProgress) {
+        lastProg = raceProgress;
+        lastPos = null;
+    }
+
     /** The lap number (1-based) the racer is in; 0 before the first line crossing. */
     public int currentLap() {
         if (finished) return plan.laps;

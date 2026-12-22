@@ -151,9 +151,10 @@ public final class RideDriver {
 
     private static boolean capture(Entity e, RideSession s, VehicleProfile profile, boolean clientSide, Vec3 cur, long now, String side) {
         if (s.lastPos == null) return false;
+        if (now <= s.stillUntil && e.isInterpolating()) return false; // still gliding to where it was put: the road at the old place must not take it
         Collection<Track> tracks = TrackLookups.side(clientSide).tracks(dimensionId(e.level()));
         if (tracks == null || tracks.isEmpty()) return false;
-        Vec3 prev = s.lastPos;
+        Vec3 prev = now <= s.stillUntil ? cur : s.lastPos;
         Vec3 move = cur.sub(prev);
         if (move.lengthSq() > MAX_STEP * MAX_STEP) return false; // teleported: the way there is not a speed
         Vec3 fwd = worldForward(e, move);

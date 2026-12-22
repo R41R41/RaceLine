@@ -72,20 +72,22 @@ All keys can be changed in the controls menu.
 | `/raceline race create <course> [laps]` | Open a room (2 laps if you leave it out) |
 | `/raceline race join [room]` / `leave` | Join or leave |
 | `/raceline race ready` | Say that you are ready |
+| `/raceline race back` | During a race: put me back at the last gate (when you are stuck) |
 | `/raceline race start` / `cancel` | Start or call off (the one who opened the room) |
-| `/raceline race vehicle <boat, horse, walk, free>` | What the room races with |
+| `/raceline race vehicle <boat, horse, walk, free>` | What the room races with (`free`: whatever you sit in comes along to the grid) |
 | `/raceline race addbot [count]` | Add bots (1 to 16) |
 | `/raceline race top <course>` | Fastest laps and races |
 | `/raceline race gate ring <course> <radius>` | Place a ring the racers must pass |
 | `/raceghost on` / `off`, `/racehud on` / `off` | Show or hide the ghost and the panel, only for you |
 
-After the race everybody goes back to where they were if there is no ground under them.
+Whoever falls off the road and cannot get back is put back near the last gate after about 1.5 seconds, with a new vehicle if the old one is
+gone. After the race everybody goes back to where they were if there is no ground under them.
 
 ## Files
 
 - Courses are saved in the world, in `raceline/`. `/raceline track export <course>` writes one to `raceline/export/`, and
   `/raceline track import <file>` reads it in another world.
-- Server settings (countdown, time limit, who may open races, how good the bots are): `raceline/race/config.json`.
+- Server settings (countdown, time limit, who may open races, how soon a fallen racer is put back, how good the bots are): `raceline/race/config.json`.
 
 ## Known limits
 

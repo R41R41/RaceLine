@@ -106,12 +106,15 @@ public final class RaceClient {
         io.github.r41r41.raceline.portal.PortalTransit.end();
         for (Entity e : new Entity[]{mc.player, mc.player.getVehicle()}) {
             if (e == null) continue;
-            RideSession s = RideRuntime.session(e, false);
-            if (s != null && s.state != null) {
+            RideSession s = RideRuntime.session(e, true);
+            // a few blocks from here to the grid would be read as a running start
+            s.stillUntil = e.level().getGameTime() + 10;
+            if (s.state != null) {
                 RideDriver.end(e, s, "race_place", "client");
                 RideClientNet.send(RideStateData.inactive(e.getId()));
                 s.cooldownTrack = null; // put on the same road again: it must hold them at once
             }
+            e.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
         }
         io.github.r41r41.raceline.client.ride.RideLook.leaveNow(mc.player);
     }

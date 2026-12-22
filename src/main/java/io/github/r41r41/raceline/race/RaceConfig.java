@@ -26,6 +26,8 @@ public final class RaceConfig {
     public double speedFactor = 1.6;
     /** Path gate spacing in blocks. */
     public double gateSpacing = 50;
+    /** Who is off the road (or without the vehicle of the race) for this many seconds is put back at the last gate. 0 = never. (provisional) */
+    public double returnSeconds = 1.5;
     /** How long the result stays before the room is removed. */
     public int resultSeconds = 20;
     /** Bot throttle, each bot gets a random value between the two. (provisional) */

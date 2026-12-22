@@ -1,5 +1,6 @@
 package io.github.r41r41.raceline.race;
 
+import io.github.r41r41.raceline.core.motion.VehicleProfile;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -19,6 +20,17 @@ import java.util.Locale;
 /** What the players race with. The room's owner picks it; the layer spawns and mounts it at the start. */
 public enum RaceVehicle {
     BOAT, HORSE, WALK, FREE;
+
+    /** Does the race give everybody one of these (and take it back in the end)? */
+    public boolean handedOut() { return this == BOAT || this == HORSE; }
+
+    public VehicleProfile profile() {
+        return switch (this) {
+            case HORSE -> VehicleProfile.HORSE;
+            case WALK -> VehicleProfile.WALKING;
+            default -> VehicleProfile.ICE_BOAT;
+        };
+    }
 
     public String key() { return name().toLowerCase(Locale.ROOT); }
 

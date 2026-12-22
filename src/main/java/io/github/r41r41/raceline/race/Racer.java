@@ -34,6 +34,18 @@ final class Racer {
     long lastRaceProgTick = -1;
     long racersSentTick = -1;
     double startX, startZ;
+
+    // off the road (see RaceRoom.watchRoad)
+    /** Carried by a road of the race at the last look; when it takes them up again, {@link #progOffset} is worked out anew. */
+    boolean carried;
+    double progOffset;
+    /** Since when they are off the road (-1: they are on it). */
+    long offSince = -1;
+    /** Not looked at before this time (just arrived in another dimension, just put back). */
+    long offFrom;
+    net.minecraft.world.level.Level seenIn;
+    /** How often they were put back since they passed the last gate, and which gate they had to pass next then. */
+    int backs, backsNext = -1;
     boolean falseStart;
 
     // result bookkeeping

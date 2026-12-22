@@ -69,6 +69,13 @@ final class EditorDev {
     static void tick(Minecraft mc) {
         if (WATCH) watch(mc);
         if (steps.isEmpty() || pc >= steps.size() || mc.player == null || mc.level == null) return;
+        if (walk > 0) {
+            mc.options.keyUp.setDown(--walk > 0);
+            trace(mc);
+        } else if (traceTicks > 0) {
+            traceTicks--;
+            trace(mc);
+        }
         if (wait > 0) { wait--; return; }
         String line = steps.get(pc++);
         RaceLineMod.LOGGER.info("[EDITOR-DEV] > {}", line);
@@ -79,12 +86,23 @@ final class EditorDev {
         }
     }
 
+    private static int walk;
+    private static int traceTicks;
+
+    private static void trace(Minecraft mc) {
+        var p = mc.player;
+        RaceLineMod.LOGGER.info(String.format(Locale.ROOT, "[EDITOR-DEV] t pos %.2f %.2f %.2f v %.3f %.3f %.3f yaw %.0f pitch %.0f ground %b", p.getX(), p.getY(), p.getZ(),
+                p.getDeltaMovement().x, p.getDeltaMovement().y, p.getDeltaMovement().z, p.getYRot(), p.getXRot(), p.onGround()));
+    }
+
     private static double d(String[] a, int i) { return Double.parseDouble(a[i]); }
 
     private static void run(Minecraft mc, String[] a) {
         EditorState s = EditorState.I;
         switch (a[0]) {
             case "wait" -> wait = Integer.parseInt(a[1]);
+            case "walk" -> { walk = Integer.parseInt(a[1]); mc.options.keyUp.setDown(true); } // 前へ歩く（待たずに次の行へ進む）
+            case "trace" -> traceTicks = Integer.parseInt(a[1]);
             case "say" -> RaceLineMod.LOGGER.info("[EDITOR-DEV] say {}", String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length)));
             case "cmd" -> mc.player.connection.sendCommand(String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length)));
             case "wand" -> {

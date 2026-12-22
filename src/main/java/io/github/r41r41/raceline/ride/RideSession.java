@@ -30,6 +30,8 @@ public final class RideSession {
     public Vec3 lastPos;
     /** Game time of the last tick this entity was looked at. After a pause (it sat in a vehicle) {@link #lastPos} is an old place, not a movement. */
     public long lookedTick = -1;
+    /** The game itself put the entity somewhere: a ride that begins up to this game time begins from standstill (the way there is not a speed). */
+    public long stillUntil = -1;
     /** Level game time of the last update (stepped, or mirrored from a payload). */
     public long updateTick;
     public long startTick;

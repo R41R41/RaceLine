@@ -35,6 +35,15 @@ public final class PortalCompat {
             double z = d.dot(normal);
             return Math.sqrt(x * x + y * y + z * z);
         }
+
+        /** Does the way from a to b lead through this plate (give or take {@code margin} at its edges), and on to somewhere? */
+        public boolean leadsThrough(Vec3 a, Vec3 b, double margin) {
+            if (linkId == null) return false;
+            double za = a.sub(center).dot(normal), zb = b.sub(center).dot(normal);
+            if (za == zb || za * zb > 0) return false;
+            Vec3 d = a.add(b.sub(a).scale(za / (za - zb))).sub(center);
+            return Math.abs(d.dot(right())) <= width / 2.0 + margin && Math.abs(d.dot(up)) <= height / 2.0 + margin;
+        }
     }
 
     /** ポータルMOD が入っていて、つなぎが働いているか。 */

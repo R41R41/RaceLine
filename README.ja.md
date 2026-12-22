@@ -70,20 +70,22 @@ Drive-Through Portals は無くても動きます。
 | `/raceline race create <コース> [周回数]` | 部屋を作る（省くと 2 周） |
 | `/raceline race join [部屋]` / `leave` | 入る・抜ける |
 | `/raceline race ready` | 準備ができたと知らせる |
+| `/raceline race back` | レース中：最後に通った門へ戻る（動けなくなった時） |
 | `/raceline race start` / `cancel` | 始める・やめる（部屋を作った人） |
-| `/raceline race vehicle <boat, horse, walk, free>` | 乗り物（ボート・馬・足・自由） |
+| `/raceline race vehicle <boat, horse, walk, free>` | 乗り物（ボート・馬・足・自由。自由は、乗っている物ごとスタートに並びます） |
 | `/raceline race addbot [人数]` | ボットを足す（1〜16） |
 | `/raceline race top <コース>` | 最速の周とレースの記録 |
 | `/raceline race gate ring <コース> <半径>` | 必ず通る輪を置く |
 | `/raceghost on` / `off`、`/racehud on` / `off` | ゴースト・順位の表示を出す・消す（自分だけ） |
 
+道から落ちて戻れない人は、1.5 秒ほどで、最後に通った門の近くへ戻ります。乗り物が壊れた人や降りた人にも、新しい乗り物が出ます。
 レースが終わった時、足元に地面が無い人は、参加する前の場所へ戻ります。
 
 ## ファイル
 
 - コースは、ワールドの中の `raceline/` に入ります。`/raceline track export <コース>` で `raceline/export/` に書き出し、
   別のワールドで `/raceline track import <ファイル>` を使うと読み込めます。
-- サーバーの設定（カウントダウン、制限時間、レースを開ける人、ボットの上手さ）は `raceline/race/config.json` です。
+- サーバーの設定（カウントダウン、制限時間、レースを開ける人、落ちてから戻すまでの秒数、ボットの上手さ）は `raceline/race/config.json` です。
 
 ## 今分かっている事
 

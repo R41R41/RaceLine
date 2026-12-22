@@ -123,6 +123,7 @@ final class RaceCommands {
                 .executes(ctx -> join(ctx, -1))
                 .then(Commands.argument("room", integer(1, 9999)).executes(ctx -> join(ctx, integer(ctx, "room")))));
         race.then(Commands.literal("leave").executes(RaceCommands::leave));
+        race.then(Commands.literal("back").executes(RaceCommands::back));
         race.then(Commands.literal("ready").executes(RaceCommands::ready));
         race.then(Commands.literal("start").executes(RaceCommands::start));
         race.then(Commands.literal("cancel").executes(RaceCommands::cancel));
@@ -244,6 +245,17 @@ final class RaceCommands {
         // an empty lobby goes away with its last human
         if (room.humans().isEmpty() && room.state == RaceRoom.State.LOBBY) room.close();
         return ok(src, "raceline.race.cmd.left");
+    }
+
+    /** Stuck: put me back at the last gate now. */
+    private static int back(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack src = ctx.getSource();
+        RaceRoom room = myRoom(src);
+        if (room == null) return fail(src, "raceline.race.cmd.not_in_room");
+        Racer r = room.find(src.getPlayer().getUUID());
+        if (room.state != RaceRoom.State.RUNNING || r == null || r.prog.finished) return fail(src, "raceline.race.cmd.not_racing");
+        room.putBack(r, room.level.getGameTime());
+        return 1;
     }
 
     private static int ready(CommandContext<CommandSourceStack> ctx) {
