@@ -1,0 +1,22 @@
+.gradle/
+build/
+libs/
+out/
+classes/
+run/
+*.launch
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+*.DS_Store
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+
+# screenshots from manual checks
+_確かめ/

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Draw race courses in the air with a wand - loops, spirals, wall rides - and race on them by boat, on a horse or on foot.",
+  "authors": [
+    "R41R41"
+  ],
+  "contact": {
+    "homepage": "https://github.com/R41R41/RaceLine",
+    "sources": "https://github.com/R41R41/RaceLine",
+    "issues": "https://github.com/R41R41/RaceLine/issues"
+  },
+  "license": "CC0-1.0",
+  "icon": "assets/raceline/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "io.github.r41r41.raceline.RaceLineMod"
+    ],
+    "client": [
+      "io.github.r41r41.raceline.client.RaceLineClient"
+    ]
+  },
+  "mixins": [
+    "raceline.world.mixins.json",
+    "raceline.ride.mixins.json",
+    "raceline.race.mixins.json",
+    "raceline.editor.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "renderingportalmod": "*"
+  }
+}

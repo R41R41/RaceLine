@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.r41r41.raceline.mixin.race",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["PlayerListMixin"],
+  "client": ["EntityNearCameraMixin", "LivingNearGhostMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
