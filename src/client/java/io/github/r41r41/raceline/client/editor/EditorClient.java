@@ -65,15 +65,12 @@ public final class EditorClient {
     private static void onAck(EditorNet.AckS2C a) {
         EditorState s = EditorState.I;
         switch (a.kind()) {
-            case EditorNet.AckS2C.DENIED -> {
-                s.noPermission = true;
-                s.toast(a.key());
-            }
+            case EditorNet.AckS2C.DENIED -> s.toast(a.key());
             case EditorNet.AckS2C.SAVED -> {
-                s.noPermission = false;
                 s.lastSavedOk = true;
                 s.onSaved(a.arg());
-                s.toast(a.key(), a.arg());
+                if (!s.saysHowToRide) s.toast(a.key(), a.arg());
+                s.saysHowToRide = false;
             }
             case EditorNet.AckS2C.NAME_TAKEN -> {
                 s.onNameTaken(a.arg());

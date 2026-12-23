@@ -4,6 +4,7 @@ import io.github.r41r41.raceline.RaceLineMod;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.core.track.Track;
 import io.github.r41r41.raceline.world.DemoPortalCourse;
+import io.github.r41r41.raceline.world.Ground;
 import io.github.r41r41.raceline.world.ServerTracks;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -22,7 +23,7 @@ public final class PortalDemo {
     /** 1 組目の 2 枚の間（横）。道 A と B が重ならない距離。 */
     static final int LATERAL = 64;
 
-    /** @return 失敗の翻訳キー（成功は null）。結果の道の長さは out[0..1] に入る。 */
+    /** @return 失敗の翻訳キー（成功は null）。結果の道の長さは out[0..1]、足元からどれだけ上げたかは out[2] に入る。 */
     /** 見本の作り直しの時に、前の走りで道の上に残った、誰も乗っていないボートを片付ける（保存された置き去りのボート）。 */
     public static int sweepBoats(ServerLevel level, net.minecraft.world.phys.Vec3 center, double radius) {
         net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(center, center).inflate(radius, 80, radius);
@@ -46,8 +47,10 @@ public final class PortalDemo {
         Direction fd = Math.abs(look.x) > Math.abs(look.z) ? (look.x > 0 ? Direction.EAST : Direction.WEST) : (look.z > 0 ? Direction.SOUTH : Direction.NORTH);
         Direction rd = fd.getClockWise(); // 前の右（上から見て時計まわり）
         Vec3 f = dirVec(fd), nb = dirVec(rd);
-        // 壁の板の下の縁 = 足元のブロックの下。道はそれより 0.2 上
-        int y0 = (int) Math.floor(pos.y);
+        // 壁の板の下の縁 = 足元のブロックの下。道はそれより 0.2 上。道や床の板が地面に入る時は、全体をその分だけ上げる
+        int feet = (int) Math.floor(pos.y);
+        int y0 = feet + DemoPortalCourse.lift(planAt(pos, feet, f, nb), Ground.of(level));
+        out[2] = y0 - feet;
         Vec3 base = new Vec3(Math.floor(pos.x) + 0.5, y0, Math.floor(pos.z) + 0.5);
         double midY = y0 + WALL_H / 2.0;
         Vec3 c1a = new Vec3(base.x(), midY, base.z()).add(f.scale(4 + DemoPortalCourse.A_TO_PLATE));
@@ -76,6 +79,13 @@ public final class PortalDemo {
         out[0] = t.get(0).length();
         out[1] = t.get(1).length();
         return null;
+    }
+
+    /** 足元の高さが y0 の時の道と板（まだ何も置かない）。 */
+    private static DemoPortalCourse.Course planAt(net.minecraft.world.phys.Vec3 pos, int y0, Vec3 f, Vec3 nb) {
+        Vec3 c1a = new Vec3(Math.floor(pos.x) + 0.5, y0 + WALL_H / 2.0, Math.floor(pos.z) + 0.5).add(f.scale(4 + DemoPortalCourse.A_TO_PLATE));
+        return DemoPortalCourse.plan("a", "b", new DemoPortalCourse.PlateSpec(c1a, f.neg(), Vec3.Y, WALL_W, WALL_H),
+                new DemoPortalCourse.PlateSpec(c1a.add(nb.scale(LATERAL)), nb, Vec3.Y, WALL_W, WALL_H));
     }
 
     /**

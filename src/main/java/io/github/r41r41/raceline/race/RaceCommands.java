@@ -15,6 +15,7 @@ import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 *///?}
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.core.track.Track;
 import io.github.r41r41.raceline.race.logic.GatePlan;
 import io.github.r41r41.raceline.world.ServerTracks;
@@ -159,6 +160,12 @@ final class RaceCommands {
         return src.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(Math.max(0, Math.min(4, level)))));
     }
 
+    /** With the usual level, commands have only to be allowed: say how. Another level is the server's own choice. */
+    private static int denied(CommandSourceStack src) {
+        int level = RaceConfig.get().createLevel;
+        return level == 2 ? Cheats.deny(src) : fail(src, "raceline.race.cmd.no_permission", level);
+    }
+
     private static int fail(CommandSourceStack src, String key, Object... args) {
         src.sendFailure(Component.translatable(key, args));
         return 0;
@@ -202,7 +209,7 @@ final class RaceCommands {
         if (!ready(src)) return 0;
         ServerPlayer p = player(src);
         if (p == null) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
+        if (!canCreate(src)) return denied(src);
         String track = string(ctx, "track");
         if (TrackLookups.server().get(dim(src), track) == null) return fail(src, "raceline.race.cmd.unknown_track", track);
         if (RaceManager.roomOf(p.getUUID()) != null) return fail(src, "raceline.race.cmd.already_in_room");
@@ -328,7 +335,7 @@ final class RaceCommands {
         CommandSourceStack src = ctx.getSource();
         RaceRoom room = myRoom(src);
         if (room == null) return fail(src, "raceline.race.cmd.not_in_room");
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
+        if (!canCreate(src)) return denied(src);
         if (room.state != RaceRoom.State.LOBBY) return fail(src, "raceline.race.cmd.already_started");
         for (int i = 0; i < count && room.racers.size() < 24; i++) room.addBot();
         return 1;
@@ -364,7 +371,7 @@ final class RaceCommands {
     private static int ring(CommandContext<CommandSourceStack> ctx, double at) {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
+        if (!canCreate(src)) return denied(src);
         String trackId = string(ctx, "track");
         Track tr = TrackLookups.server().get(dim(src), trackId);
         if (tr == null) return fail(src, "raceline.race.cmd.unknown_track", trackId);
@@ -402,7 +409,7 @@ final class RaceCommands {
     private static int gateRemove(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
+        if (!canCreate(src)) return denied(src);
         String trackId = string(ctx, "track");
         List<GatePlan.Ring> rings = new ArrayList<>(RaceManager.store().readRings(dim(src), trackId));
         int idx = integer(ctx, "index");
@@ -415,7 +422,7 @@ final class RaceCommands {
     private static int gateClear(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
+        if (!canCreate(src)) return denied(src);
         RaceManager.store().writeRings(dim(src), string(ctx, "track"), List.of());
         return ok(src, "raceline.race.cmd.ring.cleared");
     }

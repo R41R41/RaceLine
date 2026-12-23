@@ -10,15 +10,13 @@ import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 *///?}
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.core.track.SurfaceType;
 import io.github.r41r41.raceline.core.track.Track;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.permissions.Permission;
-import net.minecraft.server.permissions.PermissionCheck;
-import net.minecraft.server.permissions.PermissionLevel;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -69,27 +67,27 @@ final class TrackCommands {
     static void register(CommandDispatcher<CommandSourceStack> d) {
         // The permission is on "track", not on the root, so other layers can put commands for everyone under /raceline.
         d.register(Commands.literal("raceline")
-                .then(Commands.literal("track")
-                        .requires(Commands.hasPermission(new PermissionCheck.Require(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS))))
-                        .then(Commands.literal("demo")
+                .then(Cheats.branch("track",
+                        Commands.literal("demo")
                                 .then(Commands.literal("portal")
                                         .executes(ctx -> demoPortal(ctx, "portal_demo", false))
                                         .then(Commands.argument("id", word()).executes(ctx -> demoPortal(ctx, string(ctx, "id"), false))))
                                 .then(Commands.literal("portal_nether")
                                         .executes(ctx -> demoPortal(ctx, "portal_nether", true))
                                         .then(Commands.argument("id", word()).executes(ctx -> demoPortal(ctx, string(ctx, "id"), true))))
-                                .then(Commands.argument("id", word()).executes(TrackCommands::demo)))
-                        .then(Commands.literal("portal")
+                                .then(Commands.argument("id", word()).executes(ctx -> demo(ctx, false))
+                                        .then(Commands.literal("here").executes(ctx -> demo(ctx, true)))),
+                        Commands.literal("portal")
                                 .then(Commands.literal("connect")
-                                        .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::portalConnect))))
-                        .then(Commands.literal("list").executes(TrackCommands::list))
-                        .then(Commands.literal("remove")
-                                .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::remove)))
-                        .then(Commands.literal("export")
-                                .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::export)))
-                        .then(Commands.literal("import")
-                                .then(Commands.argument("file", greedy()).executes(TrackCommands::importFile)))
-                        .then(Commands.literal("info")
+                                        .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::portalConnect))),
+                        Commands.literal("list").executes(TrackCommands::list),
+                        Commands.literal("remove")
+                                .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::remove)),
+                        Commands.literal("export")
+                                .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::export)),
+                        Commands.literal("import")
+                                .then(Commands.argument("file", greedy()).executes(TrackCommands::importFile)),
+                        Commands.literal("info")
                                 .then(Commands.argument("id", word()).suggests(IDS).executes(TrackCommands::info)))));
     }
 
@@ -134,7 +132,8 @@ final class TrackCommands {
 
     private static String fmt(double v) { return String.format(java.util.Locale.ROOT, "%.1f", v); }
 
-    private static int demo(CommandContext<CommandSourceStack> ctx) {
+    /** here: 地形を見ずに、ちょうど足元から。普段は、地形や木に突っ込まない高さまで持ち上げる。 */
+    private static int demo(CommandContext<CommandSourceStack> ctx, boolean here) {
         CommandSourceStack src = ctx.getSource();
         ServerTracks tracks = ServerTracks.current();
         if (tracks == null) return fail(src, "raceline.world.cmd.no_server");
@@ -145,13 +144,16 @@ final class TrackCommands {
         Track t;
         try {
             // 足元より少し上（地面と重ならない高さ）から、見ている向きへ
-            t = DemoTracks.build(id, new Vec3(p.x, p.y + 0.4, p.z), new Vec3(look.x, 0, look.z));
+            Vec3 at = new Vec3(p.x, p.y + 0.4, p.z), forward = new Vec3(look.x, 0, look.z);
+            t = here ? DemoTracks.build(id, at, forward) : DemoTracks.build(id, at, forward, Ground.of(src.getLevel()));
         } catch (RuntimeException e) {
             return fail(src, "raceline.world.cmd.failed", String.valueOf(e.getMessage()));
         }
         boolean replaced = tracks.put(dimOf(src), t);
-        return ok(src, replaced ? "raceline.world.cmd.demo.replaced" : "raceline.world.cmd.demo.done",
+        ok(src, replaced ? "raceline.world.cmd.demo.replaced" : "raceline.world.cmd.demo.done",
                 id, fmt(t.length()), t.nodes().size());
+        long up = Math.round(t.nodes().get(0).pos().y() - p.y);
+        return up < 1 ? 1 : ok(src, "raceline.world.cmd.demo.above", up);
     }
 
     /** 見本のコース（ポータル 2 組）。ポータルMOD が無ければ作れない。 */
@@ -159,7 +161,7 @@ final class TrackCommands {
         CommandSourceStack src = ctx.getSource();
         if (!ServerTracks.validId(id)) return fail(src, "raceline.world.cmd.bad_id", id);
         net.minecraft.world.phys.Vec3 look = src.getEntity() != null ? src.getEntity().getLookAngle() : new net.minecraft.world.phys.Vec3(0, 0, 1);
-        double[] len = new double[2];
+        double[] len = new double[3];
         String err;
         try {
             err = nether ? io.github.r41r41.raceline.portal.PortalDemo.buildNether(src.getLevel(), id, src.getPosition(), look, len)
@@ -168,7 +170,8 @@ final class TrackCommands {
             return fail(src, "raceline.world.cmd.failed", String.valueOf(e.getMessage()));
         }
         if (err != null) return fail(src, err);
-        return ok(src, "raceline.world.cmd.demo_portal.done", id + "_a", id + "_b", fmt(len[0]), fmt(len[1]));
+        ok(src, "raceline.world.cmd.demo_portal.done", id + "_a", fmt(len[0]), id + "_b", fmt(len[1]));
+        return len[2] < 1 ? 1 : ok(src, "raceline.world.cmd.demo.above", (int) len[2]);
     }
 
     /** 道の終わりを、近くのポータルへつなぐ。 */

@@ -1,11 +1,14 @@
 package io.github.r41r41.raceline.client.hoop;
 
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.client.race.HudCanvas;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.hoop.HoopPayloads;
 import io.github.r41r41.raceline.hoop.Hoops;
 import io.github.r41r41.raceline.hoop.logic.Hoop;
 import io.github.r41r41.raceline.hoop.logic.HoopCourse;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -268,7 +271,16 @@ final class HoopHud {
 
     /** The guide in the top left corner: a title, and lines of keys with what they do. A piece that does not fit goes on below. */
     static void guide(HudCanvas c, Component title, List<List<Piece>> lines) {
-        int max = Math.max(120, c.width() - 16), y = 9 + 14, w = c.textWidth(title);
+        // where hoops cannot be saved, how to change that comes first
+        var me = Minecraft.getInstance().player;
+        List<FormattedCharSequence> how = new ArrayList<>();
+        int max = Math.max(120, c.width() - 16), w = c.textWidth(title);
+        if (me != null && !Cheats.allowed(me)) {
+            how.addAll(c.wrap(Cheats.title().withStyle(ChatFormatting.RED), max));
+            how.addAll(c.wrap(Cheats.how(Minecraft.getInstance().hasSingleplayerServer(), me.getPlainTextName()).withStyle(ChatFormatting.YELLOW), max));
+        }
+        for (FormattedCharSequence s : how) w = Math.max(w, c.textWidth(s));
+        int ty = 8 + how.size() * 11, y = ty + 15;
         List<int[]> at = new ArrayList<>();
         List<Piece> pieces = new ArrayList<>();
         for (List<Piece> line : lines) {
@@ -288,7 +300,8 @@ final class HoopHud {
         }
         c.fill(3, 3, 13 + w, y, 0xD00A1420);
         COVERED.add(new int[]{3, 3, 13 + w, y});
-        c.text(title, 8, 8, GOLD);
+        for (int i = 0; i < how.size(); i++) c.text(how.get(i), 8, 8 + i * 11, WHITE);
+        c.text(title, 8, ty, GOLD);
         for (int i = 0; i < pieces.size(); i++) {
             int x = at.get(i)[0], py = at.get(i)[1];
             if (pieces.get(i).key() != null) x += c.keycap(pieces.get(i).key(), x, py) + 4;

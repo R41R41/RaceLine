@@ -133,12 +133,15 @@ public final class TrackMotion {
         // 壁の無い側は縁を越えると道から離れる。
         double halfW = f1.width() / 2;
         double lim = Math.max(0, halfW - p.halfWidth());
+        int wall = 0; // 当たっている壁（右 1、左 -1）
         if (uNew > lim && f1.rails().right) {
             uNew = lim;
             if (vb1 > 0) vb1 = 0;
+            wall = 1;
         } else if (uNew < -lim && f1.rails().left) {
             uNew = -lim;
             if (vb1 < 0) vb1 = 0;
+            wall = -1;
         }
         if (Math.abs(uNew) > halfW) {
             leave(st, f1.at(uNew, 0), v, h, f1.n());
@@ -160,15 +163,16 @@ public final class TrackMotion {
         st.vt += 0.5 * dt * g.dot(f1.t());
         st.vb += 0.5 * dt * g.dot(f1.b());
 
-        vehicleForces(st, f1, in, p, dt, Math.max(0, fn) + sf.magnetPull, sub);
+        vehicleForces(st, f1, in, p, dt, Math.max(0, fn) + sf.magnetPull, sub, wall);
         return Event.NONE;
     }
 
     /**
      * 乗り物の力。滑る路面（氷）はバニラの式（{@link #slideForces}）、それ以外は舗装のグリップ型。
      * pressure は面を押す力（吸着の引きを含む。舗装の横のつかみの上限に使う）。sub は 1 tick の中の刻みの番号。
+     * wall は当たっている縁の壁（右 1、左 -1、無ければ 0）。
      */
-    private static void vehicleForces(MotionState st, Frame f, Input in, VehicleProfile p, double dt, double pressure, int sub) {
+    private static void vehicleForces(MotionState st, Frame f, Input in, VehicleProfile p, double dt, double pressure, int sub, int wall) {
         SurfaceType sf = f.surface();
         if (p.slides(sf)) {
             slideForces(st, sf, in, p, dt, sub);
@@ -190,11 +194,13 @@ public final class TrackMotion {
         double ch = StrictMath.cos(st.heading), sh = StrictMath.sin(st.heading);
 
         // 横のつかみ（向きに直交する成分を、面を押す力 × 係数 の上限まで消す）
-        double lat = -st.vt * sh + st.vb * ch;
+        double grip = wall == 0 ? st.heading : gripAlongWall(st.heading, wall);
+        double gc = StrictMath.cos(grip), gs = StrictMath.sin(grip);
+        double lat = -st.vt * gs + st.vb * gc;
         double cap = p.lateralFriction() * pressure * dt;
         double dv = Math.max(-cap, Math.min(cap, lat));
-        st.vt += sh * dv;
-        st.vb -= ch * dv;
+        st.vt += gs * dv;
+        st.vb -= gc * dv;
 
         // 推力（最高速の手前で絞る）
         double vf = st.vt * ch + st.vb * sh;
@@ -209,6 +215,22 @@ public final class TrackMotion {
 
         // ブースト（道の前方向へ）
         st.vt += sf.boostAccel * k;
+    }
+
+    /** 壁へこの角度までで当たっている間は、壁に沿って滑る（つかみが速さを壁の方へ向け直さない）。 */
+    private static final double WALL_SLIDE = Math.toRadians(45);
+
+    /**
+     * 壁に当たっている時の、つかみの向き。壁の方を向いたままだと、つかみが速さを壁へ向け直し、壁がその分を消すので、
+     * 浅く当たっただけでも速さが毎 tick 削られて這うほど遅くなる（ずらした輪を前進だけで登ると起きた）。
+     * そこで {@link #WALL_SLIDE} までは道の向きへ揃え、真正面（90°）で元の向きに戻す（正面から当たれば止まる）。
+     */
+    private static double gripAlongWall(double heading, int wall) {
+        double sh = StrictMath.sin(heading), ch = StrictMath.cos(heading);
+        if (sh * wall <= 0) return heading;                                 // 壁から離れる向き
+        double a = StrictMath.atan2(Math.abs(sh), Math.abs(ch));             // 壁との角度 0〜90°
+        double g = Math.max(0, a - WALL_SLIDE) * (Math.PI / 2) / (Math.PI / 2 - WALL_SLIDE);
+        return wall * (ch >= 0 ? g : Math.PI - g);
     }
 
     /**

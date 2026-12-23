@@ -12,6 +12,8 @@ import io.github.r41r41.raceline.client.world.TrackWorldClient;
 import io.github.r41r41.raceline.editor.model.Draft;
 import io.github.r41r41.raceline.editor.model.History;
 import io.github.r41r41.raceline.editor.model.PartKind;
+import io.github.r41r41.raceline.world.DemoTracks;
+import io.github.r41r41.raceline.world.Ground;
 import io.github.r41r41.raceline.world.TrackLookups;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -86,7 +88,8 @@ final class EditorState {
     /** 入口の速さ（ブロック/秒）。上限もブロック/秒。 */
     double entrySpeedMps = 20;
     double speedLimitMps = 70;
-    record ValResult(Track track, Validator.Report report) {}
+    /** fullThrottle: 速さを保つだけでは行けず、アクセルを踏み続けた時の結果。 */
+    record ValResult(Track track, Validator.Report report, boolean fullThrottle) {}
     volatile ValResult validation;
     private int valTicket;
     private static final ExecutorService VAL = Executors.newSingleThreadExecutor(r -> {
@@ -107,7 +110,6 @@ final class EditorState {
     // ---- 知らせ
     Component toast;
     int toastTicks;
-    boolean noPermission;
     boolean lastSavedOk;
 
     private EditorState() {
@@ -129,11 +131,13 @@ final class EditorState {
     boolean hasTrack() { return draft != null && draft.size() > 0; }
 
     /** 手元の道で使われていない名前（course_1, course_2 ...）。 */
-    String freshId() {
+    String freshId() { return freshId("course"); }
+
+    private String freshId(String base) {
         var have = new java.util.HashSet<String>();
         for (Track t : TrackLookups.client().tracks(dimension())) have.add(t.id());
-        for (int i = 1; i < 1000; i++) if (!have.contains("course_" + i)) return "course_" + i;
-        return "course_" + System.nanoTime();
+        for (int i = 1; i < 1000; i++) if (!have.contains(base + "_" + i)) return base + "_" + i;
+        return base + "_" + System.nanoTime();
     }
 
     static String sanitize(String raw) {
@@ -175,6 +179,28 @@ final class EditorState {
         ghostPiece = null;
         validation = null;
         refreshPreview();
+    }
+
+    /** 見本を出した時の知らせ（走り方）を、すぐ後に来る「保存しました」で消さない。 */
+    boolean saysHowToRide;
+
+    /** 見本のコースを、立っている所から見ている向きへ出す（地形に突っ込む時は、その分だけ上に）。自分の道と同じように試走・編集・削除できる。 */
+    void placeSample(Minecraft mc) {
+        var p = mc.player.position();
+        var look = mc.player.getLookAngle();
+        Track t = DemoTracks.build(freshId("sample"), new Vec3(p.x, p.y + 0.4, p.z), new Vec3(look.x, 0, look.z), Ground.of(mc.level));
+        releaseDraftVisuals();
+        draft = Draft.of(t);
+        startLine("");
+        history.clear();
+        sel = -1;
+        mode = Mode.IDLE;
+        ghostPiece = null;
+        afterCommit();
+        saysHowToRide = true;
+        long up = Math.round(t.nodes().get(0).pos().y() - p.y);
+        if (up < 1) toast("raceline.editor.msg.sample", EditorKeys.name(EditorKeys.TRIAL));
+        else toast("raceline.editor.msg.sample_above", up, EditorKeys.name(EditorKeys.TRIAL));
     }
 
     /** 保存済みの道を編集する。 */
@@ -479,8 +505,12 @@ final class EditorState {
         final double entry = entrySpeedMps / 20.0, limit = speedLimitMps / 20.0;
         VAL.execute(() -> {
             try {
-                Validator.Report r = Validator.run(t, VehicleProfile.ICE_BOAT, entry, 0, holdThrottle(entry, t), limit, 4000);
-                if (ticket == valTicket) validation = new ValResult(t, r);
+                int ticks = 4000 + (int) (t.length() * 4); // 長い道でも時間切れにしない
+                Validator.Report r = Validator.run(t, VehicleProfile.ICE_BOAT, entry, 0, holdThrottle(entry, t), limit, ticks);
+                // 登りや輪は、速さを保つだけのアクセルでは足りない。走る人は踏み続けるので、それでも行けない時だけ「落ちる・止まる」と出す
+                boolean full = !Validator.passes(r);
+                if (full) r = Validator.run(t, VehicleProfile.ICE_BOAT, entry, 0, 1, limit, ticks);
+                if (ticket == valTicket) validation = new ValResult(t, r, full);
             } catch (RuntimeException e) {
                 if (ticket == valTicket) validation = null;
             }

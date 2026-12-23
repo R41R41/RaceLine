@@ -1,5 +1,6 @@
 package io.github.r41r41.raceline.client.editor;
 
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.core.motion.Validator;
 import io.github.r41r41.raceline.core.track.Track;
 import io.github.r41r41.raceline.editor.model.Draft;
@@ -47,15 +48,20 @@ final class EditorHud {
         if (!s.validate || vr == null) return null;
         Validator.Report r = vr.report();
         int lost = 0, air = 0, fast = 0;
+        double stalled = -1;
         for (Validator.Issue is : r.issues()) {
             switch (is.kind()) {
                 case LOST -> lost++;
                 case AIRBORNE -> air++;
                 case TOO_FAST -> fast++;
+                case STALLED -> stalled = is.s0();
             }
         }
         if (r.completed() && lost == 0 && fast == 0) {
-            return Component.translatable("raceline.editor.hud.check_ok", f1(r.exitSpeed() * 20), air).withStyle(s2 -> s2.withColor(C_OK & 0xFFFFFF));
+            return Component.translatable(vr.fullThrottle() ? "raceline.editor.hud.check_ok_full" : "raceline.editor.hud.check_ok", f1(r.exitSpeed() * 20), air).withStyle(s2 -> s2.withColor(C_OK & 0xFFFFFF));
+        }
+        if (stalled >= 0 && lost == 0) {
+            return Component.translatable("raceline.editor.hud.check_stalled", Math.round(stalled)).withStyle(s2 -> s2.withColor(C_BAD & 0xFFFFFF));
         }
         return Component.translatable("raceline.editor.hud.check_bad", lost, fast, air).withStyle(s2 -> s2.withColor(C_BAD & 0xFFFFFF));
     }
@@ -68,6 +74,11 @@ final class EditorHud {
         EditorState s = EditorState.I;
         List<Line> out = new ArrayList<>();
         Draft d = s.draft;
+        // 置いても保存できない世界では、始める前に、開け方を一番上に出す
+        if (mc.player != null && !Cheats.allowed(mc.player)) {
+            out.add(new Line(Cheats.title(), 0xFFFF6060));
+            out.add(new Line(Cheats.how(mc.hasSingleplayerServer(), mc.player.getPlainTextName()), C_TITLE));
+        }
         if (s.trial) {
             out.add(new Line(Component.translatable("raceline.editor.hud.title_trial"), C_TITLE));
             out.add(new Line(Component.translatable("raceline.editor.hud.trial", k(EditorKeys.TRIAL)), C_TEXT));
@@ -106,9 +117,8 @@ final class EditorHud {
         second.append(Component.literal("   ")).append(Component.translatable("raceline.editor.hud.help_hint", k(EditorKeys.HELP))
                 .withStyle(st -> st.withColor(0x808890)));
         out.add(new Line(second, C_TEXT));
-        // 3 行目: 部品の値、または権限の知らせ
+        // 3 行目: 部品の値
         if (s.mode == EditorState.Mode.PART && !s.recording) out.add(new Line(partValuesLine(s), 0xFF9AD0FF));
-        else if (s.noPermission) out.add(new Line(Component.translatable("raceline.editor.msg.no_permission"), 0xFFFF6060));
         return out;
     }
 
@@ -125,7 +135,6 @@ final class EditorHud {
         out.add(new Line(Component.translatable("raceline.editor.hud.help_fold"), C_DIM));
         out.add(new Line(Component.translatable("raceline.editor.hud.keys", k(EditorKeys.UNDO), k(EditorKeys.REDO), k(EditorKeys.NEW),
                 k(EditorKeys.CLOSE), k(EditorKeys.SAVE)), 0xFF909090));
-        if (s.noPermission) out.add(new Line(Component.translatable("raceline.editor.msg.no_permission"), 0xFFFF6060));
     }
 
     private static Component partValuesLine(EditorState s) {

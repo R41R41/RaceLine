@@ -153,6 +153,12 @@ final class EditorDev {
             }
             case "closescreen" -> Ui.setScreen(mc, null);
             case "new" -> s.newTrack();
+            case "sample" -> s.placeSample(mc);
+            case "pause" -> Ui.setScreen(mc, new net.minecraft.client.gui.screens.PauseScreen(true));
+            case "press" -> press(mc, String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length)));
+            case "wandslot" -> { // give nothing, only take the wand that is there
+                for (int i = 0; i < 9; i++) if (mc.player.getInventory().getItem(i).getItem() == EditorItems.WAND) mc.player.getInventory().setSelectedSlot(i);
+            }
             case "pick" -> s.selectTrack(io.github.r41r41.raceline.world.TrackLookups.client().get(s.dimension(), a[1]));
             case "surface" -> s.setPenSurface(SurfaceType.valueOf(a[1].toUpperCase(Locale.ROOT)));
             case "shot" -> {
@@ -190,6 +196,31 @@ final class EditorDev {
             case "hoop" -> io.github.r41r41.raceline.client.hoop.HoopDev.run(mc, a);
             case "quit" -> mc.stop();
             default -> RaceLineMod.LOGGER.warn("[EDITOR-DEV] unknown step {}", a[0]);
+        }
+    }
+
+    /** Clicks the button of the open screen whose text contains this (a language key is translated first), the way the mouse would. */
+    private static void press(Minecraft mc, String text) {
+        var screen = Ui.screen(mc);
+        String want = net.minecraft.network.chat.Component.translatable(text).getString();
+        var all = new ArrayList<net.minecraft.client.gui.components.AbstractWidget>();
+        if (screen != null) widgets(screen, all);
+        for (var w : all) {
+            if (!w.isActive() || !w.getMessage().getString().contains(want)) continue;
+            var e = new net.minecraft.client.input.MouseButtonEvent(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0, new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0));
+            mc.setLastInputType(net.minecraft.client.InputType.MOUSE);
+            boolean ok = screen.mouseClicked(e, false);
+            screen.mouseReleased(e);
+            RaceLineMod.LOGGER.info("[EDITOR-DEV] pressed '{}' {} -> {}", w.getMessage().getString(), ok, Ui.screen(mc) == null ? "none" : Ui.screen(mc).getClass().getSimpleName());
+            return;
+        }
+        RaceLineMod.LOGGER.warn("[EDITOR-DEV] no button '{}' among {}", want, all.stream().map(w -> w.getMessage().getString()).toList());
+    }
+
+    private static void widgets(net.minecraft.client.gui.components.events.ContainerEventHandler c, List<net.minecraft.client.gui.components.AbstractWidget> out) {
+        for (var x : c.children()) {
+            if (x instanceof net.minecraft.client.gui.components.events.ContainerEventHandler k) widgets(k, out);
+            if (x instanceof net.minecraft.client.gui.components.AbstractWidget w) out.add(w);
         }
     }
 

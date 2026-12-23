@@ -27,8 +27,18 @@ Download the jar for your Minecraft version from [Releases](https://github.com/R
 Install it on the server and on every client. For single player, the client is enough. Drive-Through Portals is optional.
 
 Building courses and opening races needs permission level 2 (cheats on, or operator). Joining a race does not.
+To turn cheats on in a world you already have:
+
+- **26.4.1**: Esc → *World Options...* → *Allow Cheats: ON* → *Apply Changes*
+- **1.21.11**: Esc → *Open to LAN* → *Allow Cheats: ON* → *Start LAN World* (lasts until you close the world)
+- **On a server**: an operator gives it to you with `/op <name>`
 
 ## Just try it
+
+Hold the **Course Wand** (*Tools & Utilities* in the creative menu, or `/raceline editor wand`), press `R` and choose
+*Put a sample course here*. `B` puts you in a boat on it, `B` again brings you back.
+
+For a race against bots:
 
 ```
 /raceline track demo mycourse
@@ -37,7 +47,8 @@ Building courses and opening races needs permission level 2 (cheats on, or opera
 /raceline race start
 ```
 
-The first line builds a demo course from where you stand, so use an open place. With the portal mod installed,
+The first line builds the same sample course from where you stand. Near hills, trees and houses it is put as high as it has to be to
+stay clear of them (`/raceline track demo mycourse here` builds it right at your feet instead). With the portal mod installed,
 `/raceline track demo portal mycourse` builds one that goes through portals.
 
 ## Building a course
@@ -136,7 +147,7 @@ Changing courses and starting other players needs permission level 2, playing do
 ## Known limits
 
 - This is an early version. It has been tried mostly in single player with bots, and little with several people on one server.
-- The demo course does not look at the ground: near hills or houses it goes right through them.
+- In the Nether, the sample courses do not look at the ground: they go right through it.
 
 ## Building the mod
 

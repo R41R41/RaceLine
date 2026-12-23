@@ -28,7 +28,8 @@ class ValidatorFitterTest {
 
         Validator.Report bad = Validator.run(tr, IDEAL, 1.0, 1, 0, 10, 3000);
         assertFalse(bad.completed());
-        assertEquals(1, bad.issues().size(), bad.issues().toString());
+        assertTrue(bad.issues().stream().skip(1).allMatch(i -> i.kind() == Kind.STALLED), bad.issues().toString()); // 着地し直した時は、そこから先へ進めない事も出る
+        assertTrue(bad.issues().size() <= 2, bad.issues().toString());
         Validator.Issue is = bad.issues().get(0);
         assertTrue(is.kind() == Kind.LOST || is.kind() == Kind.AIRBORNE, "離れて落ちる（着地し直すこともある） " + is.kind());
         double top = 20 + Math.PI * 10;

@@ -1,5 +1,6 @@
 package io.github.r41r41.raceline.hoop;
 
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.RaceLineMod;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.core.motion.Xform;
@@ -17,7 +18,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -124,7 +124,7 @@ final class HoopServer {
 
     static List<HoopRecords.Entry> table(HoopCourse c) { return HoopRecords.table(store.records(c.id()), c); }
 
-    static boolean mayEdit(ServerPlayer p) { return p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER); }
+    static boolean mayEdit(ServerPlayer p) { return Cheats.allowed(p); }
 
     /** Saves a course (new, changed or renamed) and tells everybody. Returns a language key if it cannot be, null if it is done. */
     static String put(MinecraftServer server, String oldId, HoopCourse c) {

@@ -1,6 +1,7 @@
 package io.github.r41r41.raceline.editor;
 
 import com.mojang.brigadier.CommandDispatcher;
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.RaceLineMod;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.core.track.Frame;
@@ -17,8 +18,6 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.PermissionCheck;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.ItemStack;
 
 import java.io.ByteArrayInputStream;
@@ -82,7 +81,7 @@ final class EditorServer {
     }
 
     static boolean canEdit(ServerPlayer p) {
-        return p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+        return Cheats.allowed(p);
     }
 
     private static void ack(ServerPlayer p, int kind, String key, String arg) {
@@ -245,7 +244,7 @@ final class EditorServer {
         TRIALS.put(p.getUUID(), new TrialState(tag, p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot(), dim));
         p.getAbilities().flying = false;
         p.onUpdateAbilities();
-        CommandSourceStack src = server.createCommandSourceStack().withEntity(p).withLevel(p.level());
+        CommandSourceStack src = server.createCommandSourceStack().withEntity(p).withLevel(p.level()).withSuppressedOutput();
         run(server, src, String.format(Locale.ROOT, "tp @s %f %f %f %f 0", pos.x(), pos.y() + 0.2, pos.z(), yaw));
         run(server, src, String.format(Locale.ROOT,
                 "summon minecraft:oak_boat %f %f %f {Rotation:[%ff,0f],Tags:[\"%s\"]}", pos.x(), pos.y(), pos.z(), yaw, tag));
@@ -257,7 +256,7 @@ final class EditorServer {
         TrialState s = TRIALS.remove(p.getUUID());
         if (s == null) return;
         MinecraftServer server = p.level().getServer();
-        CommandSourceStack src = server.createCommandSourceStack().withEntity(p).withLevel(p.level());
+        CommandSourceStack src = server.createCommandSourceStack().withEntity(p).withLevel(p.level()).withSuppressedOutput();
         run(server, src, "ride @s dismount");
         run(server, src, String.format("kill @e[type=minecraft:oak_boat,tag=%s]", s.boatTag()));
         run(server, src, String.format(Locale.ROOT, "tp @s %f %f %f %f %f", s.x(), s.y(), s.z(), s.yaw(), s.pitch()));
@@ -273,8 +272,7 @@ final class EditorServer {
     private static void registerCommands(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("raceline")
                 .then(Commands.literal("editor")
-                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.literal("wand").executes(ctx -> {
+                        .then(Cheats.command("wand", ctx -> {
                             ServerPlayer p = ctx.getSource().getPlayer();
                             if (p == null) {
                                 ctx.getSource().sendFailure(Component.translatable("raceline.ride.command.player_only"));

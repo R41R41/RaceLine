@@ -15,6 +15,7 @@ import io.github.r41r41.raceline.core.track.SurfaceType;
 import io.github.r41r41.raceline.core.track.Track;
 
 import java.util.List;
+import java.util.function.IntBinaryOperator;
 
 /**
  * ポータルを 2 組使う見本のコース（Minecraft にもポータルMOD にも頼らない形の設計）。1 周は 2 本の道（A・B）を輪にしてつなぐ。
@@ -42,6 +43,21 @@ public final class DemoPortalCourse {
 
     /** 設計の結果。a・b は接合（junction）の付く前の道。p2a・p2b は 2 組目の板の設計（置く場所）。 */
     public record Course(Track a, Track b, PlateSpec p2a, PlateSpec p2b, double aEntry) {}
+
+    /** 道も、飛んで入る床の板も地面より上に出すのに、上げるブロックの数（ground が null なら 0）。 */
+    public static int lift(Course c, IntBinaryOperator ground) {
+        if (ground == null) return 0;
+        double up = Math.max(DemoTracks.lift(c.a(), ground), DemoTracks.lift(c.b(), ground));
+        PlateSpec p = c.p2a();
+        Vec3 right = p.normal().cross(p.up());
+        for (int i = -2; i <= 2; i++) {
+            for (int j = -2; j <= 2; j++) {
+                Vec3 q = p.center().add(right.scale(p.width() * i / 4.0)).add(p.up().scale(p.height() * j / 4.0));
+                up = Math.max(up, ground.applyAsInt((int) Math.floor(q.x()), (int) Math.floor(q.z())) + 1 - q.y());
+            }
+        }
+        return (int) Math.ceil(up);
+    }
 
     public static final double ROAD_W = 10;
     /** A の始まりから 1 組目の板までの道のり。 */

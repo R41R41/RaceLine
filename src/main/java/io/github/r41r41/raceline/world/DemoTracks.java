@@ -4,8 +4,11 @@ import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.core.piece.Pieces;
 import io.github.r41r41.raceline.core.piece.Pose;
 import io.github.r41r41.raceline.core.piece.TrackBuilder;
+import io.github.r41r41.raceline.core.track.Frame;
 import io.github.r41r41.raceline.core.track.SurfaceType;
 import io.github.r41r41.raceline.core.track.Track;
+
+import java.util.function.IntBinaryOperator;
 
 /**
  * 見本のコース。直線 → バンク付きカーブ → ループ → 壁走り → 螺旋 → 坂 → ジャンプ台を含む閉じた周回（小判形）。
@@ -47,6 +50,29 @@ public final class DemoTracks {
         leg2(b, y);
         b.add(Pieces.curve(b.pose(), r2, 180, 10, W, SurfaceType.ICE));
         return b.build(id, true);
+    }
+
+    /**
+     * 地形に突っ込まない見本のコース。ground は (x, z) の地面の高さ（{@link Ground}。null なら地形を見ない）。
+     * 道のどこかが地面より低くなる時は、コース全体をその分だけ持ち上げる。
+     */
+    public static Track build(String id, Vec3 pos, Vec3 forward, IntBinaryOperator ground) {
+        Track t = build(id, pos, forward);
+        double up = ground == null ? 0 : lift(t, ground);
+        return up <= 0 ? t : build(id, pos.add(new Vec3(0, up, 0)), forward);
+    }
+
+    /** 道の全部を地面より上に出すのに要る高さ（要らなければ 0）。 */
+    static double lift(Track t, IntBinaryOperator ground) {
+        double up = 0;
+        for (double s = 0; s < t.length(); s += 2) {
+            Frame f = t.frameAt(s);
+            for (int k = -2; k <= 2; k++) {
+                Vec3 p = f.at(f.width() * k / 4, 0);
+                up = Math.max(up, ground.applyAsInt((int) Math.floor(p.x()), (int) Math.floor(p.z())) + 0.3 - p.y());
+            }
+        }
+        return up;
     }
 
     /** 往路: 加速床の直線 → バンク付きのカーブ（S 字）→ 直線 → ループ（吸着）→ 直線（extra だけ長く）。向きは元に戻る。 */

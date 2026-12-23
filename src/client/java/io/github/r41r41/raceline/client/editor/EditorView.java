@@ -215,7 +215,7 @@ final class EditorView {
             switch (is.kind()) {
                 case TOO_FAST -> strip(q, t, is.s0(), is.s1(), C_FAST);
                 case AIRBORNE -> strip(q, t, is.s0(), is.s1(), C_AIR);
-                case LOST -> {
+                case LOST, STALLED -> {
                     double e = t.closed() ? is.s0() + 14 : Math.min(t.length(), is.s0() + 14);
                     strip(q, t, is.s0(), Math.max(e, is.s0() + 3), C_LOST);
                     Vec3 p = t.frameAt(is.s0()).pos();

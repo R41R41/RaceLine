@@ -60,7 +60,7 @@ public final class PaletteScreen extends Screen {
         EditorState s = EditorState.I;
         int w = Math.min(320, width - 16);
         int left = width / 2 - w / 2;
-        int top = Math.max(4, Math.min(24, (height - 190) / 2));
+        int top = Math.max(4, Math.min(24, (height - 222) / 2));
         int y = top;
 
         addRenderableWidget(new StringWidget(left, y, w, 10, title.copy().withStyle(ChatFormatting.YELLOW), font));
@@ -118,8 +118,19 @@ public final class PaletteScreen extends Screen {
         y += 2;
         addRenderableWidget(new StringWidget(left, y, w, 10, t("raceline.editor.palette.parts_hint1"), font));
         addRenderableWidget(new StringWidget(left, y + 11, w, 10, t("raceline.editor.palette.parts_hint2"), font));
+        // まだ道が無い時は、まず走ってみられるように見本を勧める
+        boolean first = !s.hasTrack();
+        if (first) addRenderableWidget(sampleButton(s, left, y + 26, w * 2 / 3 - 1));
         addRenderableWidget(Button.builder(t("raceline.editor.palette.done"), b -> onClose())
-                .bounds(left, y + 26, w, 20).build());
+                .bounds(first ? left + w * 2 / 3 + 1 : left, y + 26, first ? w - w * 2 / 3 - 1 : w, 20).build());
+    }
+
+    /** 見本のコースを、立っている所から出すボタン。 */
+    private Button sampleButton(EditorState s, int x, int y, int w) {
+        return Button.builder(t("raceline.editor.palette.sample"), b -> {
+            onClose();
+            s.placeSample(Minecraft.getInstance());
+        }).bounds(x, y, w, 20).build();
     }
 
     // ---------------------------------------------------------------- 路面・幅
@@ -238,6 +249,8 @@ public final class PaletteScreen extends Screen {
             sureDelete = !sureDelete && s.draft != null;
             rebuildWidgets();
         }).bounds(left + hw + 2, y, hw, 20).build());
+        y += 22;
+        addRenderableWidget(sampleButton(s, left, y, w));
     }
 
     // ---------------------------------------------------------------- 部品

@@ -17,6 +17,7 @@ import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 *///?}
+import io.github.r41r41.raceline.Cheats;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.hoop.logic.DemoHoops;
 import io.github.r41r41.raceline.hoop.logic.Hoop;
@@ -28,8 +29,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.PermissionCheck;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -89,7 +88,7 @@ final class HoopCommands {
     private static RequiredArgumentBuilder<CommandSourceStack, String> course() { return Commands.argument("course", word()).suggests(COURSES); }
 
     static void register(CommandDispatcher<CommandSourceStack> d) {
-        Predicate<CommandSourceStack> master = Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER));
+        Predicate<CommandSourceStack> master = Cheats.ALLOWED;
         LiteralArgumentBuilder<CommandSourceStack> hoop = Commands.literal("hoop");
         // for everybody
         hoop.then(Commands.literal("list").executes(HoopCommands::list));
@@ -103,29 +102,27 @@ final class HoopCommands {
                 .then(Commands.argument("players", EntityArgument.players()).requires(master)
                         .executes(ctx -> start(ctx, EntityArgument.getPlayers(ctx, "players"))))));
         // for those who make courses
-        hoop.then(Commands.literal("wand").requires(master).executes(HoopCommands::wand));
-        hoop.then(Commands.literal("demo").requires(master).then(Commands.argument("course", word()).executes(HoopCommands::demo)));
-        hoop.then(Commands.literal("add").requires(master).then(course()
+        hoop.then(Cheats.command("wand", HoopCommands::wand));
+        hoop.then(Cheats.branch("demo", Commands.argument("course", word()).executes(HoopCommands::demo)));
+        hoop.then(Cheats.branch("add", course()
                 .then(Commands.argument("radius", dbl(Hoop.MIN_RADIUS, Hoop.MAX_RADIUS)).executes(ctx -> add(ctx, 10))
                         .then(Commands.argument("points", integer(1, Hoop.MAX_POINTS)).executes(ctx -> add(ctx, integer(ctx, "points")))))));
-        hoop.then(Commands.literal("remove").requires(master).then(course()
+        hoop.then(Cheats.branch("remove", course()
                 .then(Commands.argument("number", integer(1, HoopCourse.MAX_HOOPS)).executes(ctx -> {
                     int n = integer(ctx, "number");
                     HoopCourse c = HoopServer.course(string(ctx, "course"));
                     return c != null && n > c.size() ? fail(ctx, "raceline.hoop.msg.no_hoop", n) : change(ctx, x -> x.remove(n - 1));
                 }))));
-        LiteralArgumentBuilder<CommandSourceStack> mode = Commands.literal("mode").requires(master);
-        mode.then(course().then(Commands.literal("time").executes(ctx -> change(ctx, c -> c.withMode(HoopCourse.Mode.TIME))))
-                .then(Commands.literal("score").executes(ctx -> change(ctx, c -> c.withMode(HoopCourse.Mode.SCORE)))));
-        hoop.then(mode);
-        hoop.then(Commands.literal("order").requires(master).then(course()
+        hoop.then(Cheats.branch("mode", course().then(Commands.literal("time").executes(ctx -> change(ctx, c -> c.withMode(HoopCourse.Mode.TIME))))
+                .then(Commands.literal("score").executes(ctx -> change(ctx, c -> c.withMode(HoopCourse.Mode.SCORE))))));
+        hoop.then(Cheats.branch("order", course()
                 .then(Commands.literal("on").executes(ctx -> change(ctx, c -> c.withOrdered(true))))
                 .then(Commands.literal("off").executes(ctx -> change(ctx, c -> c.withOrdered(false))))));
-        hoop.then(Commands.literal("seconds").requires(master).then(course()
+        hoop.then(Cheats.branch("seconds", course()
                 .then(Commands.argument("seconds", integer(0, HoopCourse.MAX_SECONDS)).executes(ctx -> change(ctx, c -> c.withSeconds(integer(ctx, "seconds")))))));
-        hoop.then(Commands.literal("rename").requires(master).then(course()
+        hoop.then(Cheats.branch("rename", course()
                 .then(Commands.argument("name", word()).executes(HoopCommands::rename))));
-        hoop.then(Commands.literal("delete").requires(master).then(course().executes(HoopCommands::delete)));
+        hoop.then(Cheats.branch("delete", course().executes(HoopCommands::delete)));
         d.register(Commands.literal("raceline").then(hoop));
     }
 
