@@ -75,7 +75,7 @@ Drive-Through Portals は無くても動きます。
 | `/raceline race start` / `cancel` | 始める・やめる（部屋を作った人） |
 | `/raceline race vehicle <boat, horse, walk, free>` | 乗り物（ボート・馬・足・自由。自由は、乗っている物ごとスタートに並びます） |
 | `/raceline race addbot [人数]` | ボットを足す（1〜16） |
-| `/raceline race top <コース>` | 最速の周とレースの記録 |
+| `/raceline race top <コース>` | 最速の周とレースの記録（乗り物と周回数ごと。道の形を変えると、新しい表になる） |
 | `/raceline race gate ring <コース> <半径>` | 必ず通る輪を置く |
 | `/raceghost on` / `off`、`/racehud on` / `off` | ゴースト・順位の表示を出す・消す（自分だけ） |
 

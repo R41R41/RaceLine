@@ -34,9 +34,9 @@ class RaceStoreTest {
         assertEquals(10_000, top.get(0).ms());
         // a worse time by the same player changes nothing
         assertEquals(0, s.addRecord(DIM, "t1", "laps", new RaceStore.Entry("P0", "u0", 20_000, 2, "boat", "d")));
-        // the race list is separate and keeps one entry per player and lap count
+        // the race list is separate; each lap count has its own places
         assertEquals(1, s.addRecord(DIM, "t1", "races", new RaceStore.Entry("A", "ua", 120_000, 2, "boat", "d")));
-        assertEquals(2, s.addRecord(DIM, "t1", "races", new RaceStore.Entry("A", "ua", 200_000, 3, "boat", "d")));
+        assertEquals(1, s.addRecord(DIM, "t1", "races", new RaceStore.Entry("A", "ua", 200_000, 3, "boat", "d")));
         assertEquals(2, s.read(DIM, "t1", "races").size());
         assertEquals(10, s.read(DIM, "t1", "laps").size());
         assertTrue(s.read(DIM, "other", "laps").isEmpty());
@@ -46,17 +46,17 @@ class RaceStoreTest {
     void ghostRoundTrip(@TempDir Path dir) {
         RaceStore s = new RaceStore(dir);
         UUID id = UUID.randomUUID();
-        assertNull(s.readGhost(DIM, "t1", id));
+        assertNull(s.readGhost(DIM, "t1", "s1", id));
         float[] d = new float[7 * 10];
         for (int i = 0; i < d.length; i++) d[i] = i * 0.5f;
-        s.writeGhost(DIM, "t1", id, new RaceStore.Ghost(12345, d));
-        RaceStore.Ghost g = s.readGhost(DIM, "t1", id);
+        s.writeGhost(DIM, "t1", "s1", id, new RaceStore.Ghost(12345, d));
+        RaceStore.Ghost g = s.readGhost(DIM, "t1", "s1", id);
         assertNotNull(g);
         assertEquals(12345, g.lapMs());
         assertEquals(10, g.samples());
         assertArrayEquals(d, g.data());
         // another dimension is a different file
-        assertNull(s.readGhost("minecraft:the_nether", "t1", id));
+        assertNull(s.readGhost("minecraft:the_nether", "t1", "s1", id));
     }
 
     @Test

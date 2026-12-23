@@ -77,7 +77,7 @@ All keys can be changed in the controls menu.
 | `/raceline race start` / `cancel` | Start or call off (the one who opened the room) |
 | `/raceline race vehicle <boat, horse, walk, free>` | What the room races with (`free`: whatever you sit in comes along to the grid) |
 | `/raceline race addbot [count]` | Add bots (1 to 16) |
-| `/raceline race top <course>` | Fastest laps and races |
+| `/raceline race top <course>` | Fastest laps and races, per vehicle and number of laps (a course with a new shape starts a new table) |
 | `/raceline race gate ring <course> <radius>` | Place a ring the racers must pass |
 | `/raceghost on` / `off`, `/racehud on` / `off` | Show or hide the ghost and the panel, only for you |
 

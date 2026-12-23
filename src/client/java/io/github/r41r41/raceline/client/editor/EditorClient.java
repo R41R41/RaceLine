@@ -49,7 +49,7 @@ public final class EditorClient {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             EditorState.I.releaseDraftVisuals();
             EditorState.I.draft = null;
-            EditorState.I.serverId = "";
+            EditorState.I.forget();
             EditorState.I.history.clear();
             EditorState.I.trial = false;
             EditorState.I.recording = false;
@@ -72,6 +72,11 @@ public final class EditorClient {
             case EditorNet.AckS2C.SAVED -> {
                 s.noPermission = false;
                 s.lastSavedOk = true;
+                s.onSaved(a.arg());
+                s.toast(a.key(), a.arg());
+            }
+            case EditorNet.AckS2C.NAME_TAKEN -> {
+                s.onNameTaken(a.arg());
                 s.toast(a.key(), a.arg());
             }
             case EditorNet.AckS2C.TRIAL_OFF -> {

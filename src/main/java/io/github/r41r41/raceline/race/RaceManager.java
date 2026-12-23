@@ -4,12 +4,16 @@ import io.github.r41r41.raceline.RaceLineMod;
 import io.github.r41r41.raceline.core.motion.Input;
 import io.github.r41r41.raceline.core.motion.MotionState;
 import io.github.r41r41.raceline.core.motion.VehicleProfile;
+import io.github.r41r41.raceline.core.track.Chain;
+import io.github.r41r41.raceline.core.track.Track;
+import io.github.r41r41.raceline.race.logic.CourseShape;
 import io.github.r41r41.raceline.race.logic.Pilot;
 import io.github.r41r41.raceline.ride.RideApi;
 import io.github.r41r41.raceline.ride.RideCompat;
 import io.github.r41r41.raceline.ride.RideProfiles;
 import io.github.r41r41.raceline.ride.RideRuntime;
 import io.github.r41r41.raceline.ride.RideSession;
+import io.github.r41r41.raceline.world.TrackLookups;
 import io.github.r41r41.raceline.world.TrackWorld;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.level.ServerLevel;
@@ -43,6 +47,10 @@ final class RaceManager {
             java.nio.file.Path root = TrackWorld.server().root().resolve("race");
             RaceConfig.load(root);
             store = new RaceStore(root);
+            // records from before shapes belong to the roads as they are now, before anybody edits them
+            for (String dim : TrackWorld.server().dimensions()) {
+                for (Track t : TrackWorld.server().tracks(dim)) store.adopt(dim, t.id(), shapeOf(dim, t.id()));
+            }
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> reset());
         RideCompat.onEndLevelTick(RaceManager::tickLevel);
@@ -57,7 +65,23 @@ final class RaceManager {
     static void quit(ServerPlayer p) {
         RaceRoom room = BY_PLAYER.get(p.getUUID());
         Racer r = room == null ? null : room.find(p.getUUID());
-        if (r != null) room.remove(r);
+        if (r != null) room.leave(r);
+    }
+
+    /** The shape of a course as it is now, or null if there is no such road. */
+    static String shapeOf(String dim, String trackId) {
+        Track t = TrackLookups.server().get(dim, trackId);
+        if (t == null || store == null) return null;
+        Chain c = Chain.resolve(dim, t, (d, id) -> TrackLookups.server().get(d, id));
+        return CourseShape.of(c, c.multi() ? List.of() : store.readRings(dim, trackId));
+    }
+
+    static void renamed(String dim, String from, String to) {
+        if (store == null) return;
+        store.rename(dim, from, to);
+        for (RaceRoom room : ROOMS.values()) {
+            if (room.dim.equals(dim) && room.trackId.equals(from)) room.trackId = to;
+        }
     }
 
     static void reset() {

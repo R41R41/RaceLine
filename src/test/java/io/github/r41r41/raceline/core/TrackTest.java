@@ -181,6 +181,21 @@ class TrackTest {
     }
 
     @Test
+    void renamingARoadKeepsTheLinksToIt() {
+        String over = "minecraft:overworld", nether = "minecraft:the_nether";
+        Track road = TestTracks.straight(40, SurfaceType.ICE).withJunctions(List.of(
+                new Track.Junction(10, "b", 1, true, "p1", null),
+                new Track.Junction(20, "b", 2, true, "p2", nether),
+                new Track.Junction(30, "c", 3, true, "p3", null)));
+        Track same = road.relinked(over, over, "b", "z");
+        assertEquals(List.of("z", "b", "c"), same.junctions().stream().map(Track.Junction::targetTrack).toList(), "同じ名前でも、別の次元の道へのつながりは変えない");
+        assertEquals(new Track.Junction(10, "z", 1, true, "p1", null), same.junctions().get(0));
+        Track other = road.relinked(over, nether, "b", "z");
+        assertEquals(List.of("b", "z", "c"), other.junctions().stream().map(Track.Junction::targetTrack).toList());
+        assertSame(road, road.relinked(over, over, "x", "z"), "つながりが無ければ、そのまま");
+    }
+
+    @Test
     void junctionsAreJustData() {
         List<Track.Node> nodes = List.of(
                 Track.Node.auto(Vec3.ZERO, Vec3.Y, 8, SurfaceType.ICE),

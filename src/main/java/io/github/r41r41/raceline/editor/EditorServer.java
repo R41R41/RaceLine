@@ -5,6 +5,7 @@ import io.github.r41r41.raceline.RaceLineMod;
 import io.github.r41r41.raceline.core.math.Vec3;
 import io.github.r41r41.raceline.core.track.Frame;
 import io.github.r41r41.raceline.core.track.Track;
+import io.github.r41r41.raceline.race.Race;
 import io.github.r41r41.raceline.world.ServerTracks;
 import io.github.r41r41.raceline.world.TrackJson;
 import io.github.r41r41.raceline.world.TrackWorld;
@@ -41,11 +42,13 @@ final class EditorServer {
 
     private static final class Partial {
         final String id, oldId;
+        final long line;
         final int parts;
         final byte[][] data;
         int received;
 
-        Partial(String oldId, String id, int parts) {
+        Partial(String oldId, String id, long line, int parts) {
+            this.line = line;
             this.oldId = oldId;
             this.id = id;
             this.parts = parts;
@@ -57,6 +60,12 @@ final class EditorServer {
 
     private static final Map<UUID, Partial> PARTIALS = new HashMap<>();
     private static final Map<UUID, TrialState> TRIALS = new HashMap<>();
+    /** プレイヤーごと: 下書き（次元と line）が最後に保存した名前。 */
+    private static final Map<UUID, Map<String, String>> SAVED_AS = new HashMap<>();
+    /** プレイヤーごと: 最後に消した道（下書きから保存し直した時に、ポータルの接合を戻すため）。 */
+    private static final Map<UUID, Removed> REMOVED = new HashMap<>();
+
+    private record Removed(String dimension, Track track) {}
 
     static void init() {
         ServerPlayNetworking.registerGlobalReceiver(EditorNet.SaveC2S.TYPE, (payload, ctx) -> onSave(ctx.player(), payload));
@@ -65,6 +74,8 @@ final class EditorServer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             UUID id = handler.getPlayer().getUUID();
             synchronized (PARTIALS) { PARTIALS.remove(id); }
+            SAVED_AS.remove(id);
+            REMOVED.remove(id);
             endTrial(handler.getPlayer(), false);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> registerCommands(dispatcher));
@@ -92,9 +103,9 @@ final class EditorServer {
         synchronized (PARTIALS) {
             if (m.parts() < 1 || m.parts() > EditorNet.MAX_PARTS || m.part() < 0 || m.part() >= m.parts()) return;
             pa = PARTIALS.get(p.getUUID());
-            if (m.part() == 0 || pa == null || pa.parts != m.parts() || !pa.id.equals(m.id())) {
+            if (m.part() == 0 || pa == null || pa.parts != m.parts() || !pa.id.equals(m.id()) || pa.line != m.line()) {
                 if (m.part() != 0) return;
-                pa = new Partial(m.oldId(), m.id(), m.parts());
+                pa = new Partial(m.oldId(), m.id(), m.line(), m.parts());
                 PARTIALS.put(p.getUUID(), pa);
             }
             if (pa.data[m.part()] == null) pa.received++;
@@ -135,10 +146,44 @@ final class EditorServer {
         ServerTracks tracks = TrackWorld.server();
         if (tracks == null) return;
         String dim = p.level().dimension().identifier().toString();
-        t = keepPortalJunctions(tracks.get(dim, pa.oldId.isEmpty() ? t.id() : pa.oldId), t);
+        Map<String, String> savedAs = SAVED_AS.computeIfAbsent(p.getUUID(), k -> new HashMap<>());
+        String line = dim + "|" + pa.line;
+        String own = savedAs.getOrDefault(line, pa.oldId); // この下書きの道の、サーバーでの今の名前（新しい道は空）
+        if (nameTaken(tracks, dim, t.id(), own)) {
+            ack(p, EditorNet.AckS2C.NAME_TAKEN, "raceline.editor.msg.name_taken", t.id());
+            return;
+        }
+        Track old = own.isEmpty() ? null : tracks.get(dim, own);
+        Removed removed = REMOVED.get(p.getUUID());
+        if (old == null && removed != null && removed.dimension().equals(dim) && removed.track().id().equals(t.id())
+                && removed.track().nodes().equals(t.nodes())) old = removed.track();
+        t = keepPortalJunctions(old, t);
+        boolean renamed = !own.equals(t.id()) && ServerTracks.validId(own) && tracks.get(dim, own) != null;
+        // 大文字と小文字だけの変更は、ファイルが同じになる環境があるので、先に古い方を消す
+        if (renamed && own.equalsIgnoreCase(t.id())) tracks.remove(dim, own);
+        if (renamed) t = t.relinked(dim, dim, own, t.id());
         tracks.put(dim, t);
-        if (!pa.oldId.isEmpty() && !pa.oldId.equals(t.id()) && ServerTracks.validId(pa.oldId)) tracks.remove(dim, pa.oldId);
+        if (renamed) {
+            tracks.remove(dim, own);
+            for (String d : tracks.dimensions()) {
+                for (Track o : java.util.List.copyOf(tracks.tracks(d))) {
+                    Track n = o.relinked(d, dim, own, t.id());
+                    if (n != o) tracks.put(d, n);
+                }
+            }
+            Race.renamed(dim, own, t.id());
+        }
+        savedAs.put(line, t.id());
         ack(p, EditorNet.AckS2C.SAVED, "raceline.editor.msg.saved", t.id());
+    }
+
+    /** 別の道がその名前を使っているか（大文字と小文字だけ違う名前も、同じファイルになり得るので同じ扱い）。 */
+    private static boolean nameTaken(ServerTracks tracks, String dim, String id, String own) {
+        if (id.equals(own)) return false;
+        for (Track o : tracks.tracks(dim)) {
+            if (o.id().equalsIgnoreCase(id) && !o.id().equals(own)) return true;
+        }
+        return false;
     }
 
     /** The editor does not know about portal junctions, so a saved road would lose them: put the old ones back (one at the old end moves to the new end). */
@@ -158,6 +203,8 @@ final class EditorServer {
         ServerTracks tracks = TrackWorld.server();
         if (tracks == null || !ServerTracks.validId(m.id())) return;
         String dim = p.level().dimension().identifier().toString();
+        Track old = tracks.get(dim, m.id());
+        if (old != null) REMOVED.put(p.getUUID(), new Removed(dim, old));
         boolean ok = tracks.remove(dim, m.id());
         ack(p, EditorNet.AckS2C.INFO, ok ? "raceline.editor.msg.deleted" : "raceline.editor.msg.missing", m.id());
     }

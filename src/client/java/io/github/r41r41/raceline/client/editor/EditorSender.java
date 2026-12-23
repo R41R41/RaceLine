@@ -19,15 +19,15 @@ final class EditorSender {
         return ClientPlayNetworking.canSend(EditorNet.SaveC2S.TYPE);
     }
 
-    /** 道を送る。oldId が空でなく t.id() と違えば、サーバーで古い名前の道を消して名前を変える。 */
-    static void sendTrack(Track t, String dimension, String oldId) {
+    /** 道を送る。oldId が空でなく t.id() と違えば、サーバーで古い名前の道を消して名前を変える。line は {@link EditorNet.SaveC2S}。 */
+    static void sendTrack(Track t, String dimension, String oldId, long line) {
         if (!canSend()) return;
         byte[] gz = gzip(TrackJson.write(t, dimension, false).getBytes(StandardCharsets.UTF_8));
         int parts = Math.max(1, (gz.length + EditorNet.PART_BYTES - 1) / EditorNet.PART_BYTES);
         if (parts > EditorNet.MAX_PARTS) return;
         for (int i = 0; i < parts; i++) {
             byte[] chunk = Arrays.copyOfRange(gz, i * EditorNet.PART_BYTES, Math.min(gz.length, (i + 1) * EditorNet.PART_BYTES));
-            ClientPlayNetworking.send(new EditorNet.SaveC2S(oldId == null ? "" : oldId, t.id(), i, parts, chunk));
+            ClientPlayNetworking.send(new EditorNet.SaveC2S(oldId == null ? "" : oldId, t.id(), line, i, parts, chunk));
         }
     }
 

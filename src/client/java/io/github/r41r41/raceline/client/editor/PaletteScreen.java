@@ -29,6 +29,8 @@ public final class PaletteScreen extends Screen {
     private static int lastTab;
     private int tab = lastTab;
     private EditBox nameBox;
+    /** 「この道を消す」を 1 回押した。 */
+    private boolean sureDelete;
 
     PaletteScreen() {
         super(Component.translatable("raceline.editor.palette.title"));
@@ -72,6 +74,7 @@ public final class PaletteScreen extends Screen {
             addRenderableWidget(Button.builder(label, b -> {
                 tab = idx;
                 lastTab = idx;
+                sureDelete = false;
                 rebuildWidgets();
             }).bounds(left + i * (tw + 2), y, tw, 18).build());
         }
@@ -214,15 +217,25 @@ public final class PaletteScreen extends Screen {
             rebuildWidgets();
         }).bounds(left + hw + 2, y, hw, 20).build());
         y += 22;
-        addRenderableWidget(Button.builder(t("raceline.editor.palette.undo"), b -> s.undo()).bounds(left, y, hw, 20).build());
-        addRenderableWidget(Button.builder(t("raceline.editor.palette.redo"), b -> s.redo()).bounds(left + hw + 2, y, hw, 20).build());
+        addRenderableWidget(Button.builder(t("raceline.editor.palette.undo"), b -> {
+            s.undo();
+            sureDelete = false;
+            rebuildWidgets();
+        }).bounds(left, y, hw, 20).build());
+        addRenderableWidget(Button.builder(t("raceline.editor.palette.redo"), b -> {
+            s.redo();
+            sureDelete = false;
+            rebuildWidgets();
+        }).bounds(left + hw + 2, y, hw, 20).build());
         y += 22;
         addRenderableWidget(Button.builder(t("raceline.editor.palette.new"), b -> {
             s.newTrack();
+            sureDelete = false;
             rebuildWidgets();
         }).bounds(left, y, hw, 20).build());
-        addRenderableWidget(Button.builder(t("raceline.editor.palette.delete").copy().withStyle(ChatFormatting.RED), b -> {
-            s.deleteTrack();
+        addRenderableWidget(Button.builder(t(sureDelete ? "raceline.editor.palette.delete_sure" : "raceline.editor.palette.delete").withStyle(ChatFormatting.RED), b -> {
+            if (sureDelete) s.deleteTrack();
+            sureDelete = !sureDelete && s.draft != null;
             rebuildWidgets();
         }).bounds(left + hw + 2, y, hw, 20).build());
     }

@@ -20,18 +20,22 @@ public final class EditorNet {
 
     private static Identifier pid(String path) { return Identifier.fromNamespaceAndPath("raceline", path); }
 
-    /** 道を保存する。oldId が空でなく id と違えば、名前の変更（古い名前の道は消す）。 */
-    public record SaveC2S(String oldId, String id, int part, int parts, byte[] data) implements CustomPacketPayload {
+    /**
+     * 道を保存する。oldId は手元が「サーバーにある自分の道」と確かめた名前（新しい道は空）。id と違えば名前の変更。
+     * line は下書きごとの番号: 返事を待たずに続けて保存しても、サーバーがその下書きの道と分かる。
+     */
+    public record SaveC2S(String oldId, String id, long line, int part, int parts, byte[] data) implements CustomPacketPayload {
         public static final Type<SaveC2S> TYPE = new Type<>(pid("editor_save"));
         public static final StreamCodec<FriendlyByteBuf, SaveC2S> CODEC = StreamCodec.of(
                 (buf, p) -> {
                     buf.writeUtf(p.oldId, 64);
                     buf.writeUtf(p.id, 64);
+                    buf.writeLong(p.line);
                     buf.writeVarInt(p.part);
                     buf.writeVarInt(p.parts);
                     buf.writeByteArray(p.data);
                 },
-                buf -> new SaveC2S(buf.readUtf(64), buf.readUtf(64), buf.readVarInt(), buf.readVarInt(), buf.readByteArray(1 << 16)));
+                buf -> new SaveC2S(buf.readUtf(64), buf.readUtf(64), buf.readLong(), buf.readVarInt(), buf.readVarInt(), buf.readByteArray(1 << 16)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -61,9 +65,9 @@ public final class EditorNet {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** サーバーからの結果。key は言語キー、arg は差し込む文字、kind は 0 = 知らせ、1 = 保存できた、2 = 断られた、3 = 試走が始まった、4 = 試走が終わった。 */
+    /** サーバーからの結果。key は言語キー、arg は差し込む文字、kind は 0 = 知らせ、1 = 保存できた、2 = 断られた、3 = 試走が始まった、4 = 試走が終わった、5 = その名前の道が既にあって保存しなかった（arg = 名前）。 */
     public record AckS2C(int kind, String key, String arg) implements CustomPacketPayload {
-        public static final int INFO = 0, SAVED = 1, DENIED = 2, TRIAL_ON = 3, TRIAL_OFF = 4;
+        public static final int INFO = 0, SAVED = 1, DENIED = 2, TRIAL_ON = 3, TRIAL_OFF = 4, NAME_TAKEN = 5;
         public static final Type<AckS2C> TYPE = new Type<>(pid("editor_ack"));
         public static final StreamCodec<FriendlyByteBuf, AckS2C> CODEC = StreamCodec.of(
                 (buf, p) -> {

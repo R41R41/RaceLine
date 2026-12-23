@@ -7,6 +7,7 @@ import io.github.r41r41.raceline.core.track.Frame;
 import io.github.r41r41.raceline.core.track.Track;
 import io.github.r41r41.raceline.portal.PortalCompat;
 import io.github.r41r41.raceline.race.logic.BackOnRoad;
+import io.github.r41r41.raceline.race.logic.CourseShape;
 import io.github.r41r41.raceline.race.logic.GatePlan;
 import io.github.r41r41.raceline.race.logic.RacerProgress;
 import io.github.r41r41.raceline.race.logic.SpeedGuard;
@@ -18,15 +19,21 @@ import io.github.r41r41.raceline.ride.RideSession;
 import io.github.r41r41.raceline.world.TrackLookups;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
@@ -50,7 +57,8 @@ final class RaceRoom {
     final ServerLevel level;
     final MinecraftServer server;
     final String dim;
-    final String trackId;
+    /** Follows the road when it is renamed. */
+    String trackId;
     final UUID owner;
     final String ownerName;
     int laps;
@@ -60,6 +68,8 @@ final class RaceRoom {
     long goTick;
     final List<Racer> racers = new ArrayList<>();
     GatePlan plan;
+    /** The shape of the course at the start of this race: records and ghosts are kept for it. */
+    private String shape = "";
     Track track;
     /** Roads joined through portals (a single road when there is no portal junction). */
     Chain chain;
@@ -129,6 +139,12 @@ final class RaceRoom {
         broadcast(Component.translatable("raceline.race.msg.left", r.name));
     }
 
+    /** Somebody leaves (by command or with their connection): an empty lobby goes away with its last human. */
+    void leave(Racer r) {
+        remove(r);
+        if (humans().isEmpty() && state == State.LOBBY) close();
+    }
+
     boolean allHumansReady() {
         List<Racer> h = humans();
         if (h.isEmpty()) return false;
@@ -154,8 +170,10 @@ final class RaceRoom {
         if (lapEstimate < 20) return "raceline.race.cmd.too_short";
         int gates = (int) Math.max(2, Math.min(40, Math.floor(lapEstimate / Math.max(10, cfg.gateSpacing))));
         List<GatePlan.Ring> rings = new ArrayList<>();
+        List<GatePlan.Ring> stored = multi ? List.of() : RaceManager.store().readRings(dim, trackId);
+        shape = CourseShape.of(chain, stored);
         if (!multi) {
-            for (GatePlan.Ring g : RaceManager.store().readRings(dim, trackId)) { // stored with the arc length they sit at; the plan wants the distance after the line
+            for (GatePlan.Ring g : stored) { // stored with the arc length they sit at; the plan wants the distance after the line
                 rings.add(new GatePlan.Ring(g.x(), g.y(), g.z(), g.radius(), g.nx(), g.ny(), g.nz(), track.closed() ? g.lapPos() : g.lapPos() - lineS));
             }
             plan = new GatePlan(track.closed(), track.length(), lineS, laps, gates, rings);
@@ -192,7 +210,7 @@ final class RaceRoom {
             ServerPlayer p = player(r);
             if (p == null) continue;
             sendInfo(p, true);
-            RaceStore.Ghost g = RaceManager.store().readGhost(dim, trackId, r.id);
+            RaceStore.Ghost g = RaceManager.store().readGhost(dim, trackId, shape, r.id);
             if (g != null) ServerPlayNetworking.send(p, new RacePayloads.GhostS2C(g.lapMs(), g.data()));
             else ServerPlayNetworking.send(p, new RacePayloads.GhostS2C(0, new float[0]));
         }
@@ -408,6 +426,7 @@ final class RaceRoom {
                 if (now - stateStart >= PLACE_TICKS) {
                     state = State.COUNTDOWN;
                     stateStart = now;
+                    countdown(now); // the first number is due now
                 }
             }
             case COUNTDOWN -> countdown(now);
@@ -460,7 +479,7 @@ final class RaceRoom {
                 ServerPlayer p = player(r);
                 if (p != null) {
                     title(p, Component.translatable("raceline.race.title.go").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), Component.empty(), 0, 16, 8);
-                    p.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 2.0f);
+                    sound(p, SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 2.0f);
                 }
             }
             RaceLineMod.LOGGER.info("[RACE] room {} GO", id);
@@ -474,7 +493,7 @@ final class RaceRoom {
                 if (p == null) continue;
                 ChatFormatting col = left <= 1 ? ChatFormatting.RED : left == 2 ? ChatFormatting.GOLD : ChatFormatting.YELLOW;
                 title(p, Component.literal(Long.toString(left)).withStyle(col, ChatFormatting.BOLD), Component.empty(), 0, 18, 2);
-                p.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.0f);
+                sound(p, SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.0f);
             }
             RaceLineMod.LOGGER.info("[RACE] room {} countdown {}", id, left);
         }
@@ -645,10 +664,10 @@ final class RaceRoom {
         double prev = r.prog.passTick(index - n);
         if (Double.isNaN(prev) || r.prog.lapInvalid || r.prog.invalid || r.lapSamples < 4) return;
         int ms = (int) Math.round((tick - prev) * 50);
-        RaceStore.Ghost old = RaceManager.store().readGhost(dim, trackId, r.id);
+        RaceStore.Ghost old = RaceManager.store().readGhost(dim, trackId, shape, r.id);
         if (old != null && old.lapMs() <= ms) return;
         float[] data = java.util.Arrays.copyOf(r.lapBuf, r.lapSamples * 7);
-        RaceManager.store().writeGhost(dim, trackId, r.id, new RaceStore.Ghost(ms, data));
+        RaceManager.store().writeGhost(dim, trackId, shape, r.id, new RaceStore.Ghost(ms, data));
         RaceLineMod.LOGGER.info("[RACE] room {} ghost saved for {}: lap {} ms, {} samples", id, r.name, ms, r.lapSamples);
     }
 
@@ -657,7 +676,7 @@ final class RaceRoom {
         ServerPlayer p = player(r);
         if (p != null && lap < plan.laps) {
             p.sendSystemMessage(Component.translatable("raceline.race.msg.lap", lap, plan.laps, fmt(ticks * 50)).withStyle(valid ? ChatFormatting.AQUA : ChatFormatting.RED));
-            p.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f);
+            sound(p, SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f);
         }
     }
 
@@ -669,7 +688,7 @@ final class RaceRoom {
         if (p != null) {
             title(p, Component.translatable("raceline.race.title.finish").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
                     Component.translatable("raceline.race.title.place", place, fmt(tick * 50)), 0, 60, 20);
-            p.playSound(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f);
+            sound(p, SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f);
         }
     }
 
@@ -699,11 +718,11 @@ final class RaceRoom {
             int record = 0;
             if (!r.bot) {
                 if (status == 0 && timeMs > 0) {
-                    int pl = RaceManager.store().addRecord(dim, trackId, "races", new RaceStore.Entry(r.name, r.id.toString(), timeMs, plan.laps, vname, date));
+                    int pl = RaceManager.store().addRecord(dim, trackId, "races", new RaceStore.Entry(r.name, r.id.toString(), timeMs, plan.laps, vname, date, shape));
                     if (pl > 0) record = pl;
                 }
                 if (bestMs > 0 && !pr.invalid) {
-                    int pl = RaceManager.store().addRecord(dim, trackId, "laps", new RaceStore.Entry(r.name, r.id.toString(), bestMs, plan.laps, vname, date));
+                    int pl = RaceManager.store().addRecord(dim, trackId, "laps", new RaceStore.Entry(r.name, r.id.toString(), bestMs, plan.laps, vname, date, shape));
                     if (pl > 0) record = record == 0 ? pl : Math.min(record, pl);
                 }
             }
@@ -874,6 +893,22 @@ final class RaceRoom {
         if (now % 10 == 0 || r.racersSentTick < 0) {
             r.racersSentTick = now;
             ServerPlayNetworking.send(p, new RacePayloads.RacersS2C(otherRacerEntityIds(r)));
+        }
+    }
+
+    /**
+     * A sound of the race at a racer. {@code Entity.playSound} on the server leaves the player themselves out, so they get it directly,
+     * moving with them. Whoever stands by and is not in this race hears it too; the other racers do not (theirs would all pile up).
+     */
+    private void sound(ServerPlayer p, SoundEvent s, float volume, float pitch) {
+        Holder<SoundEvent> h = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(s);
+        long seed = p.getRandom().nextLong();
+        p.connection.send(new ClientboundSoundEntityPacket(h, SoundSource.PLAYERS, p, volume, pitch, seed));
+        double range = s.getRange(volume);
+        for (ServerPlayer o : p.level().players()) {
+            if (o != p && find(o.getUUID()) == null && o.distanceToSqr(p) < range * range) {
+                o.connection.send(new ClientboundSoundPacket(h, SoundSource.PLAYERS, p.getX(), p.getY(), p.getZ(), volume, pitch, seed));
+            }
         }
     }
 

@@ -274,6 +274,24 @@ public final class Track {
     /** 同じ道を、接合だけ差し替えた物（ポータルをつなぐ・外す操作で使う）。 */
     public Track withJunctions(List<Junction> js) { return new Track(id, closed, nodes, js); }
 
+    /**
+     * 次元 dim の道の名前が from から to へ変わった。その道へつながる接合の行き先を直した物を返す。
+     *
+     * @param own この道がある次元
+     * @return つながりが無ければ、この道そのもの
+     */
+    public Track relinked(String own, String dim, String from, String to) {
+        List<Junction> js = new ArrayList<>();
+        boolean changed = false;
+        for (Junction j : junctions) {
+            String there = j.targetDimension() == null ? own : j.targetDimension();
+            boolean hit = from.equals(j.targetTrack()) && dim.equals(there);
+            js.add(hit ? new Junction(j.s(), to, j.targetS(), j.viaPortal(), j.portalId(), j.targetDimension()) : j);
+            changed |= hit;
+        }
+        return changed ? withJunctions(js) : this;
+    }
+
     /** ポータル（UUID の文字）に対応するポータル経由の接合。無ければ null。 */
     public Junction portalJunction(String portalId) {
         for (Junction j : junctions) if (j.viaPortal() && portalId != null && portalId.equals(j.portalId())) return j;

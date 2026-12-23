@@ -153,6 +153,7 @@ final class EditorDev {
             }
             case "closescreen" -> Ui.setScreen(mc, null);
             case "new" -> s.newTrack();
+            case "pick" -> s.selectTrack(io.github.r41r41.raceline.world.TrackLookups.client().get(s.dimension(), a[1]));
             case "surface" -> s.setPenSurface(SurfaceType.valueOf(a[1].toUpperCase(Locale.ROOT)));
             case "shot" -> {
                 RaceLineMod.LOGGER.info("[EDITOR-DEV] SHOT {}", a[1]);

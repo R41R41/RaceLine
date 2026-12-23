@@ -41,8 +41,18 @@ final class EditorState {
 
     // ---- 道
     Draft draft;
-    /** サーバーが知っている名前（保存の時、名前が変わっていたら古い名前を消してもらう）。 */
+    /** サーバーにあると確かめた名前（開いた時の名前、または保存できたと返事が来た名前。保存の時、名前が変わっていたら古い名前を消してもらう）。 */
     String serverId = "";
+    /** serverId がある次元。 */
+    private String serverDim = "";
+    /** 下書きの番号（道を開く・始めるたびに変わる。{@code EditorNet.SaveC2S#line}）。 */
+    private long line;
+    /** この下書きで送った名前（返事がどの下書きの物かを見分ける）。 */
+    private final java.util.Set<String> sentNames = new java.util.HashSet<>();
+    private String beforeRename;
+    /** 消した直後の道（「元に戻す」で下書きに戻す）。 */
+    private Draft deleted;
+    private String deletedDim = "";
     final History history = new History();
     int sel = -1;
     Mode mode = Mode.IDLE;
@@ -139,10 +149,26 @@ final class EditorState {
 
     // ================================================================== 道を選ぶ・始める
 
+    /** 世界を出た。 */
+    void forget() {
+        draft = null;
+        startLine("");
+    }
+
+    /** 下書きが入れ替わる。known はサーバーにある名前（新しい道は空）。 */
+    private void startLine(String known) {
+        line = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+        serverId = known;
+        serverDim = dimension();
+        sentNames.clear();
+        beforeRename = null;
+        deleted = null;
+    }
+
     void newTrack() {
         releaseDraftVisuals();
         draft = Draft.empty(freshId());
-        serverId = "";
+        startLine("");
         history.clear();
         sel = -1;
         mode = Mode.IDLE;
@@ -156,7 +182,7 @@ final class EditorState {
         if (draft != null && draft.id().equals(t.id())) return;
         releaseDraftVisuals();
         draft = Draft.of(t);
-        serverId = t.id();
+        startLine(t.id());
         history.clear();
         sel = -1;
         mode = Mode.IDLE;
@@ -214,12 +240,33 @@ final class EditorState {
         if (draft == null) return;
         Track t = draft.build();
         if (t == null) return;
-        String old = serverId.equals(draft.id()) ? "" : serverId;
-        EditorSender.sendTrack(t, dimension(), old);
-        serverId = draft.id();
+        EditorSender.sendTrack(t, dimension(), serverDim.equals(dimension()) ? serverId : "", line);
+        sentNames.add(draft.id());
+    }
+
+    /** サーバーが保存した。 */
+    void onSaved(String id) {
+        if (draft == null || !sentNames.contains(id)) return;
+        serverId = id;
+        serverDim = dimension();
+    }
+
+    /** その名前の道が既にあって保存されなかった。下書きは残し、名前を元へ戻す。 */
+    void onNameTaken(String id) {
+        sentNames.remove(id);
+        if (draft == null || !draft.id().equals(id) || (id.equals(serverId) && serverDim.equals(dimension()))) return;
+        boolean own = !serverId.isEmpty() && serverDim.equals(dimension());
+        boolean typed = beforeRename != null && !beforeRename.equals(id);
+        draft = draft.withId(own ? serverId : typed ? beforeRename : freshId());
+        refreshPreview();
+        if (!own && !typed) sendDraft(); // 仮の名前が他の人の道と重なった: 別の仮の名前で送り直す
     }
 
     void undo() {
+        if (draft == null && deleted != null) {
+            restoreDeleted();
+            return;
+        }
         Draft d = history.undo(draft);
         if (d == null) { toast("raceline.editor.msg.nothing_to_undo"); return; }
         draft = d;
@@ -450,8 +497,9 @@ final class EditorState {
     void save(String rawName) {
         if (draft == null || draft.build() == null) { toast("raceline.editor.msg.nothing_to_save"); return; }
         String name = sanitize(rawName);
-        if (name.isEmpty()) { toast("raceline.editor.msg.bad_name"); return; }
+        if (name.isEmpty()) { toast("raceline.editor.msg.bad_name", rawName); return; }
         if (!name.equals(draft.id())) {
+            beforeRename = draft.id();
             Draft renamed = draft.withId(name);
             history.push(draft);
             draft = renamed;
@@ -463,16 +511,38 @@ final class EditorState {
 
     void deleteTrack() {
         if (draft == null) return;
-        String id = serverId.isEmpty() ? draft.id() : serverId;
-        EditorSender.sendDelete(id);
+        // サーバーにある自分の道だけを消す（まだ保存できていない下書きは、同じ名前の別の道を巻き込まない）
+        String id = !serverId.isEmpty() ? serverId : sentNames.contains(draft.id()) ? draft.id() : "";
+        if (!serverId.isEmpty() && !serverDim.equals(dimension())) {
+            toast("raceline.editor.msg.missing", serverId);
+            return;
+        }
+        if (!id.isEmpty()) EditorSender.sendDelete(id);
+        else toast("raceline.editor.msg.deleted", draft.id());
         releaseDraftVisuals();
+        deleted = id.isEmpty() ? draft : draft.withId(id);
+        deletedDim = dimension();
         draft = null;
         serverId = "";
         sel = -1;
         mode = Mode.IDLE;
+        ghostPiece = null;
         validation = null;
-        history.clear();
         refreshPreview();
+    }
+
+    /** 消した道を下書きに戻す（サーバーへは、保存した時や次の変更で送る）。 */
+    private void restoreDeleted() {
+        if (!deletedDim.equals(dimension())) {
+            toast("raceline.editor.msg.nothing_to_undo");
+            return;
+        }
+        Draft back = deleted;
+        startLine("");
+        draft = back;
+        refreshPreview();
+        requestValidation();
+        toast("raceline.editor.msg.restored");
     }
 
     // ================================================================== 走った線から作る
@@ -493,7 +563,7 @@ final class EditorState {
                     penWidth, penSurface, closed);
             releaseDraftVisuals();
             draft = Draft.of(t);
-            serverId = "";
+            startLine("");
             history.clear();
             sel = -1;
             mode = Mode.IDLE;

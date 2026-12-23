@@ -202,13 +202,13 @@ final class RaceCommands {
         if (!ready(src)) return 0;
         ServerPlayer p = player(src);
         if (p == null) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission");
+        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
         String track = string(ctx, "track");
         if (TrackLookups.server().get(dim(src), track) == null) return fail(src, "raceline.race.cmd.unknown_track", track);
         if (RaceManager.roomOf(p.getUUID()) != null) return fail(src, "raceline.race.cmd.already_in_room");
         RaceRoom room = RaceManager.create(src.getLevel(), track, laps, p);
         RaceManager.join(room, p);
-        src.sendSuccess(() -> Component.translatable("raceline.race.cmd.created", room.id, track, laps), false);
+        src.sendSuccess(() -> Component.translatable("raceline.race.cmd.created", room.id, track, laps, room.id), false);
         return 1;
     }
 
@@ -241,9 +241,7 @@ final class RaceCommands {
         RaceRoom room = myRoom(src);
         if (room == null) return fail(src, "raceline.race.cmd.not_in_room");
         Racer r = room.find(src.getPlayer().getUUID());
-        if (r != null) room.remove(r);
-        // an empty lobby goes away with its last human
-        if (room.humans().isEmpty() && room.state == RaceRoom.State.LOBBY) room.close();
+        if (r != null) room.leave(r);
         return ok(src, "raceline.race.cmd.left");
     }
 
@@ -330,7 +328,7 @@ final class RaceCommands {
         CommandSourceStack src = ctx.getSource();
         RaceRoom room = myRoom(src);
         if (room == null) return fail(src, "raceline.race.cmd.not_in_room");
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission");
+        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
         if (room.state != RaceRoom.State.LOBBY) return fail(src, "raceline.race.cmd.already_started");
         for (int i = 0; i < count && room.racers.size() < 24; i++) room.addBot();
         return 1;
@@ -342,15 +340,20 @@ final class RaceCommands {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
         String track = string(ctx, "track");
+        String shape = RaceManager.shapeOf(dim(src), track);
         for (String list : new String[]{"laps", "races"}) {
-            List<RaceStore.Entry> es = RaceManager.store().read(dim(src), track, list);
+            List<RaceStore.Group> groups = RaceManager.store().groups(dim(src), track, list, shape);
             ok(src, "raceline.race.cmd.top.header." + list, track);
-            if (es.isEmpty()) ok(src, "raceline.race.cmd.top.none");
-            int i = 1;
-            for (RaceStore.Entry e : es) {
-                int rank = i++;
-                src.sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "%2d. %-14s %s  (%s, %d lap%s, %s)", rank, e.name(), RaceRoom.fmt(e.ms()),
-                        e.vehicle(), e.laps(), e.laps() == 1 ? "" : "s", e.date())), false);
+            if (groups.isEmpty()) ok(src, "raceline.race.cmd.top.none");
+            for (RaceStore.Group g : groups) {
+                Component vehicle = Component.translatable("raceline.race.vehicle." + g.vehicle());
+                if (list.equals("laps")) ok(src, "raceline.race.cmd.top.group.laps", vehicle);
+                else ok(src, "raceline.race.cmd.top.group.races", vehicle, g.laps());
+                int i = 1;
+                for (RaceStore.Entry e : g.entries()) {
+                    int rank = i++;
+                    src.sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "%2d. %-14s %s  (%s)", rank, e.name(), RaceRoom.fmt(e.ms()), e.date())), false);
+                }
             }
         }
         return 1;
@@ -361,7 +364,7 @@ final class RaceCommands {
     private static int ring(CommandContext<CommandSourceStack> ctx, double at) {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission");
+        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
         String trackId = string(ctx, "track");
         Track tr = TrackLookups.server().get(dim(src), trackId);
         if (tr == null) return fail(src, "raceline.race.cmd.unknown_track", trackId);
@@ -399,7 +402,7 @@ final class RaceCommands {
     private static int gateRemove(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission");
+        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
         String trackId = string(ctx, "track");
         List<GatePlan.Ring> rings = new ArrayList<>(RaceManager.store().readRings(dim(src), trackId));
         int idx = integer(ctx, "index");
@@ -412,7 +415,7 @@ final class RaceCommands {
     private static int gateClear(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
         if (!ready(src)) return 0;
-        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission");
+        if (!canCreate(src)) return fail(src, "raceline.race.cmd.no_permission", RaceConfig.get().createLevel);
         RaceManager.store().writeRings(dim(src), string(ctx, "track"), List.of());
         return ok(src, "raceline.race.cmd.ring.cleared");
     }
