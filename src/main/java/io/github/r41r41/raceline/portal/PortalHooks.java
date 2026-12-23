@@ -44,6 +44,7 @@ final class PortalHooks {
         PortalEvents.AFTER_CROSS.register(event -> {
             try {
                 RidePortal.after(pass(event), event.entity());
+                if (!event.clientSide() && event.entity() != null) io.github.r41r41.raceline.hoop.Hoops.throughPortal(event.entity(), pass(event).xform());
             } catch (RuntimeException e) {
                 if (errors++ < 5) RaceLineMod.LOGGER.error("[PORTAL] after-cross handler failed", e);
             }

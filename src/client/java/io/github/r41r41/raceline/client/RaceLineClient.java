@@ -12,5 +12,6 @@ public class RaceLineClient implements ClientModInitializer {
         io.github.r41r41.raceline.client.ride.RideClient.init();
         io.github.r41r41.raceline.client.race.RaceClient.init();
         io.github.r41r41.raceline.client.editor.EditorClient.init();
+        io.github.r41r41.raceline.client.hoop.HoopClient.init();
     }
 }

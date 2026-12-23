@@ -61,6 +61,8 @@ loom {
         providers.gradleProperty("quickplay").orNull?.let { programArgs("--quickPlaySingleplayer", it) }
         // the server of 26.x rejects --width/--height (and --quickPlay), so these go to the client runs only
         if (environment == "client") {
+            // -Pjoin=<host:port> goes to a server at once
+            providers.gradleProperty("join").orNull?.let { programArgs("--quickPlayMultiplayer", it) }
             programArgs("--width", providers.gradleProperty("width").orNull ?: "1280", "--height", providers.gradleProperty("height").orNull ?: "720")
         }
     }

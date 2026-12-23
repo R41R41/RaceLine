@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MouseHandlerMixin {
     @Inject(method = "onScroll(JDD)V", at = @At("HEAD"), cancellable = true)
     private void raceline$editorScroll(long window, double xOffset, double yOffset, CallbackInfo ci) {
-        if (EditorClient.onScroll(yOffset)) ci.cancel();
+        if (EditorClient.onScroll(yOffset) || io.github.r41r41.raceline.client.hoop.HoopEditor.onScroll(yOffset)) ci.cancel();
     }
 }

@@ -17,6 +17,7 @@ public class RaceLineMod implements ModInitializer {
         io.github.r41r41.raceline.world.TrackWorld.init();
         io.github.r41r41.raceline.ride.Ride.init();
         io.github.r41r41.raceline.race.Race.init();
+        io.github.r41r41.raceline.hoop.Hoops.init();
         io.github.r41r41.raceline.editor.Editor.init();
         // Optional portal mod: only touches its classes when it is installed.
         io.github.r41r41.raceline.portal.PortalCompat.init();

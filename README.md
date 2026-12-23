@@ -13,6 +13,7 @@ and your boat sticks to it.
   where a boat would fall off.
 - **Race.** Countdown, laps, places, best times, a ghost of your best lap, and bots that fill the grid.
 - **By boat, on a horse or on foot.**
+- **Hoops in the air.** Fly through them with an elytra, or with anything else: for the best time, or for points.
 - **Through portals.** Together with [Drive-Through Portals](https://github.com/R41R41/DriveThroughPortals) a course can go through a portal, even into the Nether and back.
 
 ## Requirements
@@ -83,10 +84,53 @@ All keys can be changed in the controls menu.
 Whoever falls off the road and cannot get back is put back near the last gate after about 1.5 seconds, with a new vehicle if the old one is
 gone. After the race everybody goes back to where they were if there is no ground under them.
 
+## Hoops
+
+![Through a row of hoops in the sky with an elytra](docs/images/hoops.png)
+
+Hoops hang in the air and need no road. Whatever you move with counts: an elytra, a boat, a horse, your feet.
+
+```
+/raceline hoop demo sky
+```
+
+builds a sample where you stand (best from a high place, with an elytra on). Go through the green hoop and the clock runs.
+The hoop to go for next has a gold ring and an arrow.
+
+**For time** (the default): the time from the first hoop to the last, also after a countdown, with the difference to your own best at each one. Go through the green hoop
+again to start over. **For points:** 60 seconds, each hoop is worth 10 to 100 (the rainbow ones), the small ring in its middle counts double, and all hoops come back once every
+one of them was passed. Hoops can be passed in any order, or only by number if you set it so. A teleport does not go through hoops, a portal
+of Drive-Through Portals does: a course can go on behind it.
+
+Get the **Hoop Wand** with `/raceline hoop wand` or from *Tools & Utilities*. Everything is saved at once.
+
+| Key | What it does |
+| --- | --- |
+| Right-click | Place a hoop where you look (on the ground it stands upright). The first one is the start |
+| Left-click | Choose a hoop by its rim or its middle. Hold and move to carry it |
+| Wheel / Shift + wheel | Distance / size |
+| `J` / `K` | Turn it left / right, with Shift: tilt it |
+| `,` / `.` | Points: 10, 20, 30, 50, 100 |
+| `R` | Settings: time or points, order, time limit, name |
+| `B` | Try the course, and stop |
+| `Delete`, `Ctrl+Z` / `Ctrl+Y`, `N` | Remove the chosen hoop, undo / redo, new course |
+
+| Command | What it does |
+| --- | --- |
+| `/raceline hoop start <course> [players]` | Start after a countdown. Several players start together and get a list of places at the end, by the time from the start signal |
+| `/raceline hoop quit` | Stop |
+| `/raceline hoop top <course>` | The best ten. Moving a hoop or changing the rules begins a new list |
+| `/raceline hoop list` | All hoop courses |
+| `/raceline hoop add <course> <radius> [points]` | A hoop where you stand, facing the way you look |
+| `/raceline hoop mode / order / seconds / rename / remove / delete` | Change a course without the wand |
+
+Changing courses and starting other players needs permission level 2, playing does not.
+
 ## Files
 
 - Courses are saved in the world, in `raceline/`. `/raceline track export <course>` writes one to `raceline/export/`, and
   `/raceline track import <file>` reads it in another world.
+- Hoop courses and their best lists are in `raceline/hoops/` of the world.
 - Server settings (countdown, time limit, who may open races, how soon a fallen racer is put back, how good the bots are): `raceline/race/config.json`.
 
 ## Known limits

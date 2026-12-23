@@ -15,6 +15,12 @@ public final class Race {
     /** The player is about to be saved and removed from the server. */
     public static void quit(net.minecraft.server.level.ServerPlayer p) { RaceManager.quit(p); }
 
+    /** Is the player in a race that has begun? (They are busy: hoops do not start anything.) */
+    public static boolean racing(java.util.UUID player) {
+        RaceRoom room = RaceManager.roomOf(player);
+        return room != null && room.state != RaceRoom.State.LOBBY;
+    }
+
     public static void init() {
         RacePayloads.register();
         RaceManager.init();

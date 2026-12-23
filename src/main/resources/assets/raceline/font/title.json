@@ -1,0 +1,17 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "raceline:font/title.png",
+      "height": 8,
+      "ascent": 7,
+      "chars": [
+        "ゴールスタトイムアップ！よい"
+      ]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

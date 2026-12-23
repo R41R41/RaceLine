@@ -20,20 +20,17 @@ public abstract class ClientPacketListenerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreenAndShow(Lnet/minecraft/client/gui/screens/Screen;)V"))
     private void raceline$noLoadingScreenThroughPortal(Minecraft mc, Screen screen) {
         if (PortalTransit.active()) {
-            //? if >=26.1 {
             if (!PortalTransit.LEGACY) {
-                // 26.x: the server holds the player (and the boat) until the client reports "loaded", and the client reports it only when the
+                // the server holds the player (and the boat) until the client reports "loaded", and the client reports it only when the
                 // chunk section under the camera is built. Through a portal we say "loaded" at once; the chunks keep building meanwhile.
                 this.levelLoadTracker = null;
                 this.notifyPlayerLoaded();
             }
-            //?}
             return;
         }
         mc.setScreenAndShow(screen);
     }
 
-    //? if >=26.1 {
     @org.spongepowered.asm.mixin.Shadow
     private net.minecraft.client.multiplayer.LevelLoadTracker levelLoadTracker;
 
@@ -41,7 +38,6 @@ public abstract class ClientPacketListenerMixin {
     private void notifyPlayerLoaded() {
         throw new AssertionError();
     }
-    //?}
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "handleMovePlayer", at = @At("TAIL"), require = 0)
     private void raceline$keepRoadLook(net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket packet,

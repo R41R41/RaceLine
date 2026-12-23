@@ -23,7 +23,7 @@ import java.util.Locale;
  * same state operations the wand's keys and clicks call. Lines: wait N | say TEXT | cmd COMMAND | wand | look YAW PITCH | dist D |
  * rclick | lclick | place X Y Z | part KIND [v0 v1 ..] | confirm | sel I | move DX DY DZ | bank DEG | insert | delete | close | open |
  * undo | redo | save NAME | trial | trialstop | validate on|off | entry MPS | record | palette [TAB] | closescreen | new | surface NAME |
- * dump | hidegui on|off | stp X Y Z YAW PITCH | sgm MODE | sdemo ID | sfly | swand | pos | ground X Z | camera first|third | shot NAME (saved next to the script) | scmd COMMAND (run by the server, needs no cheats) | quit. A step runs after the previous one's wait; log lines start with [EDITOR-DEV].
+ * dump | hidegui on|off | stp X Y Z YAW PITCH | sgm MODE | sdemo ID | sfly | swand | pos | ground X Z | camera first|third | shot NAME (saved next to the script) | scmd COMMAND (run by the server, needs no cheats) | hoop ... (see client.hoop.HoopDev) | quit. A step runs after the previous one's wait; log lines start with [EDITOR-DEV].
  */
 final class EditorDev {
     private EditorDev() {}
@@ -76,6 +76,8 @@ final class EditorDev {
             traceTicks--;
             trace(mc);
         }
+        io.github.r41r41.raceline.client.hoop.HoopDev.tick(mc);
+        if (io.github.r41r41.raceline.client.hoop.HoopDev.holds()) return;
         if (wait > 0) { wait--; return; }
         String line = steps.get(pc++);
         RaceLineMod.LOGGER.info("[EDITOR-DEV] > {}", line);
@@ -184,6 +186,7 @@ final class EditorDev {
                     String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length))));
             case "swand" -> serverDo(mc, (srv, sp) -> sp.getInventory().add(new net.minecraft.world.item.ItemStack(EditorItems.WAND)));
             case "camera" -> mc.options.setCameraType(a[1].equals("third") ? net.minecraft.client.CameraType.THIRD_PERSON_BACK : net.minecraft.client.CameraType.FIRST_PERSON);
+            case "hoop" -> io.github.r41r41.raceline.client.hoop.HoopDev.run(mc, a);
             case "quit" -> mc.stop();
             default -> RaceLineMod.LOGGER.warn("[EDITOR-DEV] unknown step {}", a[0]);
         }

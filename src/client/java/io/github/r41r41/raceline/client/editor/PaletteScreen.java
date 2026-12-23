@@ -25,7 +25,7 @@ import java.util.function.Consumer;
  * 部品パレット（と路面・幅・道の操作）。ワールドを暗くせず、後ろの道を見ながら選べる。ゲームは止めない。
  * 3 つの札: 部品 / 路面と幅 / 道と確かめ。
  */
-final class PaletteScreen extends Screen {
+public final class PaletteScreen extends Screen {
     private static int lastTab;
     private int tab = lastTab;
     private EditBox nameBox;
@@ -230,19 +230,26 @@ final class PaletteScreen extends Screen {
     // ---------------------------------------------------------------- 部品
 
     /** 数を動かす棒。表示は「名前: 値 単位」。 */
-    private static final class ValueSlider extends AbstractSliderButton {
+    public static final class ValueSlider extends AbstractSliderButton {
         private final double min, max, step;
-        private final String label, unit;
+        private final String label, unit, zero;
         private final Consumer<Double> onSet;
 
-        ValueSlider(int x, int y, int w, int h, double min, double max, double step, double val, String label, String unit,
+        public ValueSlider(int x, int y, int w, int h, double min, double max, double step, double val, String label, String unit,
                     Consumer<Double> onSet) {
+            this(x, y, w, h, min, max, step, val, label, unit, null, onSet);
+        }
+
+        /** zero: what stands there instead of the number 0, or null. */
+        public ValueSlider(int x, int y, int w, int h, double min, double max, double step, double val, String label, String unit,
+                    String zero, Consumer<Double> onSet) {
             super(x, y, w, h, Component.empty(), (Math.max(min, Math.min(max, val)) - min) / (max - min));
             this.min = min;
             this.max = max;
             this.step = step;
             this.label = label;
             this.unit = unit;
+            this.zero = zero;
             this.onSet = onSet;
             updateMessage();
         }
@@ -255,7 +262,8 @@ final class PaletteScreen extends Screen {
         @Override
         protected void updateMessage() {
             if (label == null) return;
-            setMessage(Component.literal(label + ": " + f1(current()) + (unit.isEmpty() ? "" : " " + unit)));
+            double v = current();
+            setMessage(Component.literal(label + ": " + (zero != null && v == 0 ? zero : (step % 1 == 0 && v % 1 == 0 ? String.valueOf((int) v) : f1(v)) + (unit.isEmpty() ? "" : " " + unit))));
         }
 
         @Override

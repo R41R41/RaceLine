@@ -41,7 +41,7 @@ final class EditorInput {
                 s.cancelMode();
                 s.releaseDraftVisuals();
             }
-            EditorKeys.drain();
+            if (!io.github.r41r41.raceline.client.hoop.HoopEditor.holding(mc)) EditorKeys.drain(); // the hoop wand uses the same keys
             return;
         }
         if (!wasActive) {

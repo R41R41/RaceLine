@@ -15,6 +15,7 @@ bin/
 *.DS_Store
 hs_err_*.log
 replay_*.log
+versions/*/logs/
 *.hprof
 *.jfr
 
